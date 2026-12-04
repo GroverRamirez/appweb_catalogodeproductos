@@ -3,10 +3,14 @@ import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import {
     AlertCircle,
     ArrowLeft,
+    Banknote,
     Barcode,
     CheckCircle2,
     Loader2,
+    MinusCircle,
     Plus,
+    PlusCircle,
+    Receipt,
     ScanBarcode,
     Search,
     Trash2,
@@ -14,14 +18,24 @@ import {
     UserPlus,
     Volume2,
     VolumeX,
+    Wallet,
     X,
 } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import ProductCombobox from '@/components/admin/ProductCombobox.vue';
 import type { ProductOption } from '@/components/admin/ProductCombobox.vue';
 import InputError from '@/components/InputError.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatPrice } from '@/lib/catalog';
@@ -43,11 +57,35 @@ defineOptions({
 type SaleProductOption = ProductOption & {
     price: string;
     sale_price: string | null;
+    requiere_serie?: boolean;
+    meses_garantia?: number;
+};
+
+type CurrentCashSession = {
+    id: number;
+    opening_amount: number;
+    opened_at: string;
+    user_name: string;
+    summary: {
+        opening_amount: number;
+        sales_cash: number;
+        sales_qr: number;
+        sales_transfer: number;
+        sales_total: number;
+        sales_count: number;
+        incomes_cash: number;
+        expenses_cash: number;
+        expected_cash: number;
+        expected_qr: number;
+        expected_transfer: number;
+        expected_total: number;
+    };
 };
 
 const props = defineProps<{
     products: SaleProductOption[];
     paymentMethods: string[];
+    currentCashSession?: CurrentCashSession | null;
 }>();
 
 const page = usePage();
@@ -59,6 +97,10 @@ const form = useForm({
     customer_phone: '',
     id_card: '',
     payment_method: 'efectivo',
+    initial_payment: '' as number | string,
+    due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .split('T')[0],
     discount_amount: '' as number | string,
     notes: '',
     // unit_price arranca vacio a proposito: si arrancara en 0, olvidarse de
@@ -68,6 +110,7 @@ const form = useForm({
             product_id: null as number | null,
             quantity: 1,
             unit_price: '' as number | string,
+            serial_number: '',
         },
     ],
 });
@@ -341,8 +384,19 @@ const toggleScannerMode = () => {
 // mismo", que es la diferencia entre pisar el precio o respetarlo.
 const pricedFor = ref<(number | null)[]>([null]);
 
+const productOf = (i: number): SaleProductOption | undefined => {
+    const id = form.items[i]?.product_id;
+
+    return id ? productById.value.get(id) : undefined;
+};
+
 const addItem = () => {
-    form.items.push({ product_id: null, quantity: 1, unit_price: '' });
+    form.items.push({
+        product_id: null,
+        quantity: 1,
+        unit_price: '',
+        serial_number: '',
+    });
     pricedFor.value.push(null);
 };
 const removeItem = (i: number) => {
@@ -377,6 +431,7 @@ const addProductToSale = (product: SaleProductOption) => {
         form.items[0].product_id = product.id;
         form.items[0].quantity = 1;
         form.items[0].unit_price = sellPrice(product);
+        form.items[0].serial_number = '';
         pricedFor.value[0] = product.id;
     } else {
         // Agregamos una nueva fila
@@ -384,6 +439,7 @@ const addProductToSale = (product: SaleProductOption) => {
             product_id: product.id,
             quantity: 1,
             unit_price: sellPrice(product),
+            serial_number: '',
         });
         pricedFor.value.push(product.id);
     }
@@ -528,6 +584,93 @@ const discount = computed(() => Number(form.discount_amount) || 0);
 const total = computed(() => subtotal.value - discount.value);
 const discountTooBig = computed(() => discount.value > subtotal.value);
 
+// ==========================================
+// CONTROL DE CAJA DIARIA (POS)
+// ==========================================
+const showOpenCashModal = ref(false);
+const openCashForm = useForm({
+    opening_amount: '' as number | string,
+    opening_notes: '',
+});
+const submitOpenCash = () => {
+    openCashForm.post('/admin/cash-registers/open', {
+        onSuccess: () => {
+            showOpenCashModal.value = false;
+            openCashForm.reset();
+        },
+    });
+};
+
+const showMovementModal = ref(false);
+const movementType = ref<'ingreso' | 'egreso'>('ingreso');
+const movementForm = useForm({
+    type: 'ingreso' as 'ingreso' | 'egreso',
+    amount: '' as number | string,
+    payment_method: 'efectivo',
+    concept: '',
+    receipt_number: '',
+});
+const openCashMovement = (type: 'ingreso' | 'egreso') => {
+    movementType.value = type;
+    movementForm.type = type;
+    movementForm.reset('amount', 'concept', 'receipt_number');
+    movementForm.clearErrors();
+    showMovementModal.value = true;
+};
+const submitCashMovement = () => {
+    movementForm.post('/admin/cash-registers/movement', {
+        onSuccess: () => {
+            showMovementModal.value = false;
+            movementForm.reset();
+        },
+    });
+};
+
+const showCloseCashModal = ref(false);
+const closeCashForm = useForm({
+    closing_cash_amount: '' as number | string,
+    closing_qr_amount: '' as number | string,
+    closing_transfer_amount: '' as number | string,
+    closing_notes: '',
+});
+const openCashClose = () => {
+    if (!props.currentCashSession) {
+        return;
+    }
+
+    closeCashForm.closing_cash_amount =
+        props.currentCashSession.summary.expected_cash;
+    closeCashForm.closing_qr_amount =
+        props.currentCashSession.summary.expected_qr;
+    closeCashForm.closing_transfer_amount =
+        props.currentCashSession.summary.expected_transfer;
+    closeCashForm.clearErrors();
+    showCloseCashModal.value = true;
+};
+const posCashDiff = computed(() => {
+    if (!props.currentCashSession) {
+        return 0;
+    }
+
+    const counted = Number(closeCashForm.closing_cash_amount) || 0;
+
+    return counted - props.currentCashSession.summary.expected_cash;
+});
+const submitCloseCash = () => {
+    if (!props.currentCashSession) {
+        return;
+    }
+
+    closeCashForm.post(
+        `/admin/cash-registers/${props.currentCashSession.id}/close`,
+        {
+            onSuccess: () => {
+                showCloseCashModal.value = false;
+            },
+        },
+    );
+};
+
 const submit = () => form.post('/admin/sales');
 </script>
 
@@ -540,6 +683,110 @@ const submit = () => form.post('/admin/sales');
                 <Link href="/admin/sales"><ArrowLeft class="size-4" /></Link>
             </Button>
             <h1 class="text-xl font-semibold">Nueva venta</h1>
+        </div>
+
+        <!-- Banner de Caja Diaria en el POS -->
+        <div
+            v-if="currentCashSession"
+            class="flex flex-col gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-800/60 dark:bg-emerald-950/20"
+        >
+            <div class="flex items-center gap-2.5">
+                <div
+                    class="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-600 text-white"
+                >
+                    <Wallet class="size-4" />
+                </div>
+                <div class="text-xs">
+                    <p
+                        class="font-semibold text-emerald-900 dark:text-emerald-200"
+                    >
+                        Caja Diaria Abierta por
+                        {{ currentCashSession.user_name }}
+                        <span
+                            class="font-normal text-emerald-700 dark:text-emerald-400"
+                            >({{ currentCashSession.opened_at }})</span
+                        >
+                    </p>
+                    <p class="text-emerald-800/80 dark:text-emerald-300/80">
+                        Fondo inicial:
+                        <strong>{{
+                            cur(currentCashSession.opening_amount)
+                        }}</strong>
+                        · Esperado en efectivo:
+                        <strong>{{
+                            cur(currentCashSession.summary.expected_cash)
+                        }}</strong>
+                        · Ventas hoy:
+                        <strong
+                            >{{ currentCashSession.summary.sales_count }} ({{
+                                cur(currentCashSession.summary.sales_total)
+                            }})</strong
+                        >
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    class="h-7 border-emerald-300 text-xs text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:text-emerald-200 dark:hover:bg-emerald-900/40"
+                    @click="openCashMovement('ingreso')"
+                >
+                    <PlusCircle
+                        class="mr-1 size-3.5 text-emerald-600 dark:text-emerald-400"
+                    />
+                    + Ingreso
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    class="h-7 border-emerald-300 text-xs text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:text-emerald-200 dark:hover:bg-emerald-900/40"
+                    @click="openCashMovement('egreso')"
+                >
+                    <MinusCircle
+                        class="mr-1 size-3.5 text-amber-600 dark:text-amber-400"
+                    />
+                    - Egreso
+                </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    class="h-7 bg-emerald-700 text-xs text-white hover:bg-emerald-800 dark:bg-emerald-600"
+                    @click="openCashClose"
+                >
+                    <Receipt class="mr-1 size-3.5" />
+                    Arqueo y Cierre
+                </Button>
+            </div>
+        </div>
+
+        <div
+            v-else
+            class="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50/90 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/30"
+        >
+            <div class="flex items-center gap-2.5">
+                <AlertCircle
+                    class="size-5 shrink-0 text-amber-600 dark:text-amber-400"
+                />
+                <div class="text-xs text-amber-900 dark:text-amber-200">
+                    <p class="font-semibold">Turno de caja no iniciado</p>
+                    <p class="text-amber-800/80 dark:text-amber-300/80">
+                        Para llevar el arqueo y balance diario de efectivo, abre
+                        la caja antes de registrar ventas.
+                    </p>
+                </div>
+            </div>
+            <Button
+                type="button"
+                size="sm"
+                class="h-8 shrink-0 bg-amber-600 text-xs font-semibold text-white hover:bg-amber-700"
+                @click="showOpenCashModal = true"
+            >
+                <Wallet class="mr-1.5 size-4" />
+                Abrir Caja Ahora
+            </Button>
         </div>
 
         <form class="space-y-4" @submit.prevent="submit">
@@ -739,7 +986,9 @@ const submit = () => form.post('/admin/sales');
                         </div>
 
                         <div class="space-y-1.5">
-                            <Label for="payment_method">Método de pago</Label>
+                            <Label for="payment_method"
+                                >Método de pago / Condición</Label
+                            >
                             <select
                                 id="payment_method"
                                 v-model="form.payment_method"
@@ -755,6 +1004,80 @@ const submit = () => form.post('/admin/sales');
                             </select>
                             <InputError :message="form.errors.payment_method" />
                         </div>
+
+                        <!-- Campos específicos para Venta a Crédito / Cuenta Corriente -->
+                        <template v-if="form.payment_method === 'credito'">
+                            <div class="space-y-1.5">
+                                <Label for="initial_payment">
+                                    Anticipo / Pago inicial en efectivo (Bs)
+                                </Label>
+                                <Input
+                                    id="initial_payment"
+                                    v-model.number="form.initial_payment"
+                                    type="number"
+                                    min="0"
+                                    :max="total"
+                                    step="0.01"
+                                    placeholder="0.00 (opcional)"
+                                    class="h-9 font-mono"
+                                />
+                                <p class="text-[11px] text-muted-foreground">
+                                    Monto pagado al momento de retirar la
+                                    mercadería.
+                                </p>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <Label for="due_date"
+                                    >Fecha de vencimiento del crédito</Label
+                                >
+                                <Input
+                                    id="due_date"
+                                    v-model="form.due_date"
+                                    type="date"
+                                    class="h-9"
+                                />
+                            </div>
+
+                            <div
+                                class="col-span-full rounded-lg border border-amber-300 bg-amber-50/80 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                            >
+                                <p
+                                    class="flex items-center gap-1.5 font-semibold"
+                                >
+                                    <AlertCircle
+                                        class="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+                                    />
+                                    Venta a Crédito en Cuenta Corriente
+                                </p>
+                                <p class="mt-1">
+                                    Total de la venta:
+                                    <strong>{{ cur(total) }}</strong> · Anticipo
+                                    registrado:
+                                    <strong>{{
+                                        cur(Number(form.initial_payment) || 0)
+                                    }}</strong>
+                                    ·
+                                    <span
+                                        class="font-bold text-red-700 dark:text-red-400"
+                                    >
+                                        Saldo adeudado que se cargará al
+                                        cliente:
+                                        {{
+                                            cur(
+                                                Math.max(
+                                                    0,
+                                                    total -
+                                                        (Number(
+                                                            form.initial_payment,
+                                                        ) || 0),
+                                                ),
+                                            )
+                                        }}
+                                    </span>
+                                </p>
+                            </div>
+                        </template>
 
                         <div class="space-y-1.5 md:col-span-2">
                             <Label for="notes">Notas</Label>
@@ -926,6 +1249,39 @@ const submit = () => form.post('/admin/sales');
                                 :message="form.errors[`items.${i}.product_id`]"
                                 class="mt-1"
                             />
+                            <!-- N° de Serie / IMEI y Garantía si el producto lo requiere o el usuario lo ingresa -->
+                            <div
+                                v-if="
+                                    productOf(i)?.requiere_serie ||
+                                    item.serial_number
+                                "
+                                class="mt-1.5 flex items-center gap-1.5"
+                            >
+                                <Barcode
+                                    class="size-3.5 shrink-0 text-muted-foreground"
+                                />
+                                <Input
+                                    v-model="item.serial_number"
+                                    type="text"
+                                    placeholder="N° de serie / IMEI"
+                                    class="h-7 font-mono text-xs"
+                                />
+                                <Badge
+                                    v-if="productOf(i)?.meses_garantia"
+                                    variant="secondary"
+                                    class="shrink-0 text-[10px]"
+                                >
+                                    {{ productOf(i)?.meses_garantia }}m garantía
+                                </Badge>
+                            </div>
+                            <button
+                                v-else-if="item.product_id"
+                                type="button"
+                                class="mt-1 inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                                @click="item.serial_number = ' '"
+                            >
+                                <Barcode class="size-3" /> + N° de serie
+                            </button>
                         </div>
                         <div>
                             <span
@@ -1058,5 +1414,401 @@ const submit = () => form.post('/admin/sales');
                 </Button>
             </div>
         </form>
+
+        <!-- ═════════════════════════════════════════════════════════════════ -->
+        <!-- MODAL APERTURA DE CAJA                                           -->
+        <!-- ═════════════════════════════════════════════════════════════════ -->
+        <Dialog
+            :open="showOpenCashModal"
+            @update:open="showOpenCashModal = $event"
+        >
+            <DialogContent class="max-w-md">
+                <DialogHeader>
+                    <DialogTitle class="flex items-center gap-2">
+                        <Banknote class="size-5 text-primary" />
+                        Apertura de Caja Diaria
+                    </DialogTitle>
+                    <DialogDescription>
+                        Ingresa el monto de efectivo con el que se inicia el
+                        turno en el cajón de mostrador.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form class="space-y-4" @submit.prevent="submitOpenCash">
+                    <div>
+                        <Label class="text-xs font-semibold">
+                            Fondo Inicial de Efectivo (Bs) *
+                        </Label>
+                        <Input
+                            v-model="openCashForm.opening_amount"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="Ej. 100.00"
+                            required
+                            class="mt-1.5"
+                            autofocus
+                        />
+                        <p
+                            v-if="openCashForm.errors.opening_amount"
+                            class="mt-1 text-xs text-destructive"
+                        >
+                            {{ openCashForm.errors.opening_amount }}
+                        </p>
+                    </div>
+
+                    <div>
+                        <Label class="text-xs font-semibold">
+                            Notas / Observaciones (opcional)
+                        </Label>
+                        <textarea
+                            v-model="openCashForm.opening_notes"
+                            rows="2"
+                            placeholder="Ej. Billetes de corte menor y monedas para cambio."
+                            class="mt-1.5 w-full rounded-md border bg-card px-3 py-2 text-xs"
+                        ></textarea>
+                    </div>
+
+                    <DialogFooter class="gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            @click="showOpenCashModal = false"
+                        >
+                            Cancelar
+                        </Button>
+                        <Button
+                            type="submit"
+                            :disabled="openCashForm.processing"
+                        >
+                            Confirmar Apertura
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+
+        <!-- ═════════════════════════════════════════════════════════════════ -->
+        <!-- MODAL MOVIMIENTO DE CAJA MENOR (INGRESO / EGRESO)                 -->
+        <!-- ═════════════════════════════════════════════════════════════════ -->
+        <Dialog
+            :open="showMovementModal"
+            @update:open="showMovementModal = $event"
+        >
+            <DialogContent class="max-w-md">
+                <DialogHeader>
+                    <DialogTitle class="flex items-center gap-2">
+                        <component
+                            :is="
+                                movementForm.type === 'ingreso'
+                                    ? PlusCircle
+                                    : MinusCircle
+                            "
+                            class="size-5"
+                            :class="
+                                movementForm.type === 'ingreso'
+                                    ? 'text-emerald-600'
+                                    : 'text-amber-600'
+                            "
+                        />
+                        Registrar
+                        {{
+                            movementForm.type === 'ingreso'
+                                ? 'Ingreso'
+                                : 'Egreso / Gasto Menor'
+                        }}
+                    </DialogTitle>
+                    <DialogDescription>
+                        Movimientos de caja chica ajenos a ventas (ej. compra de
+                        rollos térmicos, cambio adicional, flete).
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form class="space-y-4" @submit.prevent="submitCashMovement">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <Label class="text-xs font-semibold">Tipo</Label>
+                            <select
+                                v-model="movementForm.type"
+                                class="mt-1.5 w-full rounded-md border bg-card px-3 py-2 text-xs"
+                            >
+                                <option value="ingreso">Ingreso (+)</option>
+                                <option value="egreso">Egreso (-)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <Label class="text-xs font-semibold">Método</Label>
+                            <select
+                                v-model="movementForm.payment_method"
+                                class="mt-1.5 w-full rounded-md border bg-card px-3 py-2 text-xs"
+                            >
+                                <option value="efectivo">Efectivo</option>
+                                <option value="qr">Pago QR</option>
+                                <option value="transferencia">
+                                    Transferencia
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <Label class="text-xs font-semibold"
+                            >Monto (Bs) *</Label
+                        >
+                        <Input
+                            v-model="movementForm.amount"
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            placeholder="0.00"
+                            required
+                            class="mt-1.5"
+                        />
+                        <p
+                            v-if="movementForm.errors.amount"
+                            class="mt-1 text-xs text-destructive"
+                        >
+                            {{ movementForm.errors.amount }}
+                        </p>
+                    </div>
+
+                    <div>
+                        <Label class="text-xs font-semibold"
+                            >Concepto / Motivo *</Label
+                        >
+                        <Input
+                            v-model="movementForm.concept"
+                            placeholder="Ej. Compra de rollos de papel térmico"
+                            required
+                            class="mt-1.5 text-xs"
+                        />
+                        <p
+                            v-if="movementForm.errors.concept"
+                            class="mt-1 text-xs text-destructive"
+                        >
+                            {{ movementForm.errors.concept }}
+                        </p>
+                    </div>
+
+                    <div>
+                        <Label class="text-xs font-semibold">
+                            N° Recibo / Factura (opcional)
+                        </Label>
+                        <Input
+                            v-model="movementForm.receipt_number"
+                            placeholder="Ej. Recibo 0482"
+                            class="mt-1.5 text-xs"
+                        />
+                    </div>
+
+                    <DialogFooter class="gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            @click="showMovementModal = false"
+                        >
+                            Cancelar
+                        </Button>
+                        <Button
+                            type="submit"
+                            :disabled="movementForm.processing"
+                        >
+                            Guardar Movimiento
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+
+        <!-- ═════════════════════════════════════════════════════════════════ -->
+        <!-- MODAL ARQUEO Y CIERRE DE TURNO POS                                -->
+        <!-- ═════════════════════════════════════════════════════════════════ -->
+        <Dialog
+            :open="showCloseCashModal"
+            @update:open="showCloseCashModal = $event"
+        >
+            <DialogContent class="max-w-lg">
+                <DialogHeader>
+                    <DialogTitle class="flex items-center gap-2">
+                        <Receipt class="size-5 text-destructive" />
+                        Arqueo y Cierre de Turno POS
+                    </DialogTitle>
+                    <DialogDescription>
+                        Ingresa el dinero físico contado en caja para contrastar
+                        contra el esperado por el sistema.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <div v-if="currentCashSession" class="space-y-4">
+                    <!-- Resumen del sistema -->
+                    <div
+                        class="space-y-1.5 rounded-xl border bg-muted/40 p-3 text-xs"
+                    >
+                        <div class="flex justify-between">
+                            <span class="text-muted-foreground"
+                                >Fondo inicial de apertura:</span
+                            >
+                            <span class="font-semibold">{{
+                                cur(currentCashSession.opening_amount)
+                            }}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-muted-foreground"
+                                >Ventas en efectivo (+):</span
+                            >
+                            <span class="font-semibold text-emerald-600"
+                                >+{{
+                                    cur(currentCashSession.summary.sales_cash)
+                                }}</span
+                            >
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-muted-foreground"
+                                >Ingresos de caja chica (+):</span
+                            >
+                            <span class="font-semibold text-emerald-600"
+                                >+{{
+                                    cur(currentCashSession.summary.incomes_cash)
+                                }}</span
+                            >
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-muted-foreground"
+                                >Gastos de caja chica (-):</span
+                            >
+                            <span class="font-semibold text-amber-600"
+                                >-{{
+                                    cur(
+                                        currentCashSession.summary
+                                            .expenses_cash,
+                                    )
+                                }}</span
+                            >
+                        </div>
+                        <div
+                            class="flex justify-between border-t pt-1.5 text-sm font-bold"
+                        >
+                            <span>Efectivo Esperado en Caja:</span>
+                            <span
+                                class="text-emerald-700 dark:text-emerald-300"
+                            >
+                                {{
+                                    cur(
+                                        currentCashSession.summary
+                                            .expected_cash,
+                                    )
+                                }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <form class="space-y-4" @submit.prevent="submitCloseCash">
+                        <div>
+                            <Label class="text-xs font-bold text-foreground">
+                                Conteo Real de Efectivo en Caja (Bs) *
+                            </Label>
+                            <Input
+                                v-model="closeCashForm.closing_cash_amount"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                placeholder="Total de billetes y monedas contados"
+                                required
+                                class="mt-1.5 text-base font-bold"
+                                autofocus
+                            />
+                            <p
+                                v-if="closeCashForm.errors.closing_cash_amount"
+                                class="mt-1 text-xs text-destructive"
+                            >
+                                {{ closeCashForm.errors.closing_cash_amount }}
+                            </p>
+                        </div>
+
+                        <!-- Indicador en vivo de diferencia -->
+                        <div
+                            v-if="closeCashForm.closing_cash_amount !== ''"
+                            class="rounded-xl p-3 text-center text-xs font-bold"
+                            :class="
+                                posCashDiff === 0
+                                    ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                    : posCashDiff > 0
+                                      ? 'border border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                                      : 'border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'
+                            "
+                        >
+                            <span v-if="posCashDiff === 0">
+                                ✓ Cuadre Perfecto: Conteo coincide exactamente
+                                con el sistema.
+                            </span>
+                            <span v-else-if="posCashDiff > 0">
+                                Sobrante de efectivo: +{{ cur(posCashDiff) }}
+                            </span>
+                            <span v-else>
+                                Faltante de efectivo: {{ cur(posCashDiff) }}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <Label class="text-xs font-medium">
+                                    Conteo Pagos QR (Bs)
+                                </Label>
+                                <Input
+                                    v-model="closeCashForm.closing_qr_amount"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    class="mt-1 text-xs"
+                                />
+                            </div>
+                            <div>
+                                <Label class="text-xs font-medium">
+                                    Conteo Transferencias (Bs)
+                                </Label>
+                                <Input
+                                    v-model="
+                                        closeCashForm.closing_transfer_amount
+                                    "
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    class="mt-1 text-xs"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <Label class="text-xs font-semibold">
+                                Notas de Cierre / Justificación de Descuadre
+                            </Label>
+                            <textarea
+                                v-model="closeCashForm.closing_notes"
+                                rows="2"
+                                placeholder="Indicar observaciones si existió alguna diferencia..."
+                                class="mt-1.5 w-full rounded-md border bg-card px-3 py-2 text-xs"
+                            ></textarea>
+                        </div>
+
+                        <DialogFooter class="gap-2 sm:gap-0">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                @click="showCloseCashModal = false"
+                            >
+                                Cancelar
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                :disabled="closeCashForm.processing"
+                            >
+                                Finalizar y Cerrar Turno
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </div>
+            </DialogContent>
+        </Dialog>
     </div>
 </template>

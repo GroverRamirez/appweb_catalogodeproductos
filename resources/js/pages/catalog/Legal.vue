@@ -27,7 +27,7 @@ const title = computed(() =>
             {{ title }}
         </h1>
         <p class="mt-2 text-sm text-muted-foreground">
-            Última actualización: 10 de noviembre de 2026
+            Última actualización: 4 de diciembre de 2026
         </p>
 
         <div
@@ -142,27 +142,46 @@ const title = computed(() =>
             </p>
 
             <section class="space-y-2">
-                <h2>Versión de prueba</h2>
+                <h2>Operación comercial</h2>
                 <p>
-                    El sitio está en etapa de prueba. Puede tener errores o
-                    cambios sin aviso. Tus sugerencias nos ayudan a mejorarlo.
+                    Este sitio es el catálogo y tienda digital oficial de
+                    {{ storeName }} en Bolivia. La información de productos,
+                    disponibilidad y condiciones comerciales se actualiza de
+                    forma periódica para ofrecerte una compra segura y
+                    transparente.
                 </p>
             </section>
 
             <section class="space-y-2">
-                <h2>Precios y stock</h2>
+                <h2>Precios, stock y pedidos</h2>
                 <ul class="space-y-1">
                     <li>
                         Los precios se muestran en bolivianos según el tipo de
-                        cambio del día y pueden cambiar sin aviso.
+                        cambio del día y están sujetos a actualización según
+                        disponibilidad.
                     </li>
                     <li>
-                        Una consulta o pedido desde el sitio no es una compra
-                        confirmada: la tienda te contacta para confirmar precio,
-                        stock y forma de pago.
+                        Todo pedido o consulta registrada desde la tienda se
+                        confirma por nuestros canales oficiales tras validar
+                        stock, precio final y, de corresponder, el comprobante
+                        de pago.
                     </li>
-                    <li>El sitio no cobra pagos en línea.</li>
+                    <li>
+                        La tienda no procesa cargos automáticos con tarjeta en
+                        línea.
+                    </li>
                 </ul>
+            </section>
+
+            <section class="space-y-2">
+                <h2>Marcas y propiedad intelectual</h2>
+                <p>
+                    Las marcas comerciales, logotipos, imágenes, fichas técnicas
+                    y descripciones de productos exhibidas en este catálogo
+                    pertenecen a sus respectivos fabricantes y titulares
+                    legales, y se muestran únicamente con fines informativos y
+                    de comercialización de equipos originales.
+                </p>
             </section>
 
             <section class="space-y-2">

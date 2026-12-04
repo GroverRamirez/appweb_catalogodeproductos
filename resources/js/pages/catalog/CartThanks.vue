@@ -11,7 +11,10 @@ import {
     Eye,
     FileText,
     Info,
+    MapPin,
     QrCode,
+    Store,
+    Truck,
     UploadCloud,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
@@ -40,6 +43,11 @@ type Inquiry = {
     status?: string;
     payment_status?: string;
     payment_receipt_url?: string | null;
+    delivery_type?: 'pickup' | 'shipping';
+    shipping_cost?: string | number | null;
+    shipping_city?: string | null;
+    shipping_address?: string | null;
+    shipping_reference?: string | null;
     total_estimated: string | null;
     discount_amount?: string | number | null;
     coupon_code?: string | null;
@@ -94,6 +102,12 @@ const whatsappUrl = computed(() => {
     }
 
     const customerDisplayName = page.props.auth?.user?.name || '';
+    const deliveryNote =
+        inq.delivery_type === 'pickup'
+            ? 'Retiro en tienda física'
+            : inq.shipping_city
+              ? `Envío a domicilio (${inq.shipping_city} - ${inq.shipping_address ?? ''})`
+              : 'Envío a domicilio';
 
     const lines = [
         `¡Hola ${storeName}!`,
@@ -101,6 +115,7 @@ const whatsappUrl = computed(() => {
         '',
         customerDisplayName ? `👤 *Cliente:* ${customerDisplayName}` : '',
         itemsSummary ? `📦 *Productos:*\n${itemsSummary}` : '',
+        `🚚 *Entrega:* ${deliveryNote}`,
         inq.total_estimated
             ? `💰 *Total a pagar:* ${formatPrice(inq.total_estimated, currency)}`
             : '',
@@ -352,6 +367,78 @@ const paymentStatusConfig = computed(() => {
                                 )
                             }}
                         </span>
+                    </div>
+
+                    <!-- Detalles del método de entrega -->
+                    <div
+                        v-if="inquiry.delivery_type"
+                        class="mt-3 space-y-1 rounded-lg border border-border/80 bg-muted/40 p-2.5 text-xs"
+                    >
+                        <div
+                            class="flex items-center justify-between font-semibold"
+                        >
+                            <span
+                                class="flex items-center gap-1.5 text-foreground"
+                            >
+                                <component
+                                    :is="
+                                        inquiry.delivery_type === 'pickup'
+                                            ? Store
+                                            : Truck
+                                    "
+                                    class="size-3.5 text-primary"
+                                />
+                                <span>{{
+                                    inquiry.delivery_type === 'pickup'
+                                        ? 'Retiro en tienda física'
+                                        : 'Envío a domicilio'
+                                }}</span>
+                            </span>
+                            <span
+                                class="font-medium text-emerald-600 dark:text-emerald-400"
+                            >
+                                {{
+                                    inquiry.delivery_type === 'pickup' ||
+                                    !inquiry.shipping_cost ||
+                                    Number(inquiry.shipping_cost) === 0
+                                        ? 'Gratis'
+                                        : formatPrice(
+                                              Number(inquiry.shipping_cost),
+                                              store.currency_symbol,
+                                          )
+                                }}
+                            </span>
+                        </div>
+                        <p
+                            v-if="
+                                inquiry.delivery_type === 'pickup' &&
+                                store.address
+                            "
+                            class="flex items-center gap-1 text-muted-foreground"
+                        >
+                            <MapPin class="size-3 shrink-0 text-primary" />
+                            {{ store.address }}
+                        </p>
+                        <div
+                            v-else-if="inquiry.delivery_type === 'shipping'"
+                            class="space-y-0.5 text-muted-foreground"
+                        >
+                            <p
+                                v-if="inquiry.shipping_city"
+                                class="font-medium text-foreground"
+                            >
+                                Destino: {{ inquiry.shipping_city }}
+                            </p>
+                            <p v-if="inquiry.shipping_address">
+                                Dirección: {{ inquiry.shipping_address }}
+                            </p>
+                            <p
+                                v-if="inquiry.shipping_reference"
+                                class="text-[11px]"
+                            >
+                                Ref: {{ inquiry.shipping_reference }}
+                            </p>
+                        </div>
                     </div>
 
                     <div

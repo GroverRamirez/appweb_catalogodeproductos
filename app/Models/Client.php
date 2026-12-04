@@ -28,6 +28,10 @@ class Client extends Model
         'email',
         'address',
         'notes',
+        'credit_limit',
+        'limite_credito',
+        'credit_days',
+        'dias_credito',
         'is_active',
     ];
 
@@ -35,6 +39,8 @@ class Client extends Model
     {
         return [
             'activo' => 'boolean',
+            'limite_credito' => 'decimal:2',
+            'dias_credito' => 'integer',
         ];
     }
 
@@ -46,6 +52,8 @@ class Client extends Model
             'id_card' => 'carnet_identidad',
             'address' => 'direccion',
             'notes' => 'notas',
+            'credit_limit' => 'limite_credito',
+            'credit_days' => 'dias_credito',
             'is_active' => 'activo',
         ];
     }
@@ -313,6 +321,22 @@ class Client extends Model
     public function sales(): HasMany
     {
         return $this->hasMany(Sale::class, 'cliente_id')->latest('id');
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalePayment::class, 'cliente_id')->latest('id');
+    }
+
+    /**
+     * Saldo total adeudado en cuenta corriente por ventas confirmadas a crédito.
+     */
+    public function pendingBalance(): float
+    {
+        return (float) $this->sales()
+            ->where('estado', 'confirmada')
+            ->where('saldo_pendiente', '>', 0)
+            ->sum('saldo_pendiente');
     }
 
     public function inquiries(): HasMany

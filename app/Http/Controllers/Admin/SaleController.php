@@ -4,14 +4,18 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreSaleRequest;
+use App\Models\CashRegisterSession;
 use App\Models\Client;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\SalePayment;
 use App\Models\Setting;
 use App\Services\ExchangeRate;
 use App\Services\InventoryLedger;
+use App\Services\QuotationPdf;
+use App\Services\ReceiptPdf;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -37,7 +41,10 @@ class SaleController extends Controller
                 $q->where(function ($group) use ($term) {
                     $group->where('numero_recibo', 'like', "%$term%")
                         ->orWhere('cliente_nombre', 'like', "%$term%")
-                        ->orWhere('cliente_telefono', 'like', "%$term%");
+                        ->orWhere('cliente_telefono', 'like', "%$term%")
+                        ->orWhereHas('items', function ($itemQuery) use ($term) {
+                            $itemQuery->where('numero_serie', 'like', "%$term%");
+                        });
                 });
             })
             ->when($request->filled('status'), fn ($q) => $q->where('estado', $request->string('status')->toString()))
@@ -62,7 +69,7 @@ class SaleController extends Controller
             // Bs y el formulario no tiene que hacer cuentas de cambio.
             'products' => Product::query()
                 ->orderBy('nombre')
-                ->get(['id', 'nombre', 'codigo', 'precio', 'precio_oferta', 'stock'])
+                ->get(['id', 'nombre', 'codigo', 'precio', 'precio_oferta', 'stock', 'requiere_serie', 'meses_garantia'])
                 ->map(function (Product $p) {
                     $rates = app(ExchangeRate::class);
 
@@ -74,6 +81,13 @@ class SaleController extends Controller
                     return $p;
                 }),
             'paymentMethods' => Sale::PAYMENT_METHODS,
+            'currentCashSession' => ($session = CashRegisterSession::current(auth()->id())) ? [
+                'id' => $session->id,
+                'opening_amount' => (float) $session->monto_apertura,
+                'opened_at' => $session->abierto_en?->format('d/m/Y H:i'),
+                'user_name' => $session->user?->name,
+                'summary' => $session->calculateLiveSummary(),
+            ] : null,
         ]);
     }
 
@@ -185,9 +199,12 @@ class SaleController extends Controller
                 $data['customer_name'] ?? null,
             );
 
+            $openSession = CashRegisterSession::current($request->user()->id);
+
             $sale = Sale::create([
                 'receipt_number' => Sale::nextReceiptNumber(),
                 'origin' => 'mostrador',
+                'caja_sesion_id' => $openSession?->id,
                 'client_id' => $client?->id,
                 // Snapshot: el comprobante tiene que seguir diciendo lo que
                 // decía aunque el cliente cambie de datos más adelante.
@@ -213,11 +230,38 @@ class SaleController extends Controller
                 ]);
             }
 
+            $total = $subtotal - $discount;
+            $isCredit = $data['payment_method'] === 'credito';
+            $initialPayment = $isCredit ? min($total, (float) ($data['initial_payment'] ?? 0)) : $total;
+            $pendingBalance = max(0, $total - $initialPayment);
+            $paymentStatus = $pendingBalance <= 0.001
+                ? 'pagado'
+                : ($initialPayment > 0 ? 'parcial' : 'pendiente');
+
             $sale->update([
                 'subtotal' => $subtotal,
                 'discount_amount' => $discount,
-                'total' => $subtotal - $discount,
+                'total' => $total,
+                'condicion_pago' => $isCredit ? 'credito' : 'contado',
+                'estado_pago' => $paymentStatus,
+                'monto_pagado' => $initialPayment,
+                'saldo_pendiente' => $pendingBalance,
+                'fecha_limite_pago' => $isCredit ? ($data['due_date'] ?? now()->addDays(30)) : null,
             ]);
+
+            // Si es venta a crédito con anticipo/pago inicial y tiene cliente, registrar el abono inicial
+            if ($isCredit && $initialPayment > 0 && $client) {
+                SalePayment::create([
+                    'numero_recibo_pago' => SalePayment::nextReceiptNumber(),
+                    'venta_id' => $sale->id,
+                    'cliente_id' => $client->id,
+                    'caja_sesion_id' => $openSession?->id,
+                    'user_id' => $request->user()->id,
+                    'monto' => $initialPayment,
+                    'metodo_pago' => 'efectivo',
+                    'notas' => 'Anticipo / pago inicial al registrar la venta a crédito',
+                ]);
+            }
 
             return $sale;
         });
@@ -237,10 +281,12 @@ class SaleController extends Controller
             // Las líneas van sin `costo_unitario`: el comprobante no lo
             // muestra y no hay motivo para mandar el costo de cada producto al
             // navegador de quien solo mira la venta.
-            'items:id,venta_id,producto_id,producto_nombre_copia,producto_codigo_copia,cantidad,precio_unitario',
+            'items:id,venta_id,producto_id,producto_nombre_copia,producto_codigo_copia,numero_serie,meses_garantia,cantidad,precio_unitario',
             'creator:id,name', 'voider:id,name',
             'inquiry:id,cliente_nombre',
             'client:id,nombre,telefono,carnet_identidad',
+            'cashRegisterSession:id,monto_apertura,abierto_en,estado',
+            'payments' => fn ($q) => $q->with('user:id,name')->latest('id'),
         ]);
 
         $qrSvg = null;
@@ -260,6 +306,27 @@ class SaleController extends Controller
             'sale' => $sale,
             'qrSvg' => $qrSvg,
         ]);
+    }
+
+    /**
+     * Descarga del comprobante formal de venta en PDF.
+     */
+    public function receiptPdf(Sale $sale): \Illuminate\Http\Response
+    {
+        $pdf = ReceiptPdf::make($sale);
+
+        return $pdf->stream(ReceiptPdf::filename($sale));
+    }
+
+    /**
+     * Generación y descarga de la cotización / proforma formal en PDF.
+     */
+    public function proforma(Sale $sale): \Illuminate\Http\Response
+    {
+        $pdf = QuotationPdf::fromSale($sale);
+        $number = str_pad((string) ($sale->numero_recibo ?? $sale->id), 6, '0', STR_PAD_LEFT);
+
+        return $pdf->stream("proforma-PRF-{$number}.pdf");
     }
 
     /**
@@ -319,6 +386,8 @@ class SaleController extends Controller
                 'product_id' => $product->id,
                 'product_name_snapshot' => $product->name,
                 'product_code_snapshot' => $product->code,
+                'numero_serie' => ! empty($row['serial_number']) ? trim((string) $row['serial_number']) : null,
+                'meses_garantia' => (int) ($product->meses_garantia ?? 0),
                 'quantity' => $qty,
                 'unit_price' => $unitPrice,
                 // Congelado al vender: el costo del producto cambia con cada

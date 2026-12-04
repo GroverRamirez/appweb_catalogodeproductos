@@ -339,27 +339,27 @@ useReveal();
                 <!-- Tres columnas como en Digicorp: logo a la izquierda, buscador
                      al centro y acciones a la derecha, ocupando todo el ancho
                      del contenedor (las columnas laterales crecen por igual). -->
-                <div class="flex min-w-0 flex-1 basis-0 items-center">
+                <div class="flex min-w-0 flex-1 items-center md:basis-0">
                     <Link
                         href="/"
-                        class="flex min-w-0 shrink-0 items-center gap-2.5"
+                        class="flex max-w-full min-w-0 items-center gap-2 sm:gap-2.5"
                     >
                         <img
                             v-if="store.logo_url"
                             :src="store.logo_url"
                             :alt="store.name"
-                            class="h-9 w-auto max-w-[160px] object-contain"
+                            class="h-8 w-auto max-w-[130px] shrink-0 object-contain sm:h-9 sm:max-w-[160px]"
                         />
                         <template v-else>
                             <span
-                                class="grid size-9 place-items-center rounded-xl bg-primary font-display text-base font-extrabold text-primary-foreground"
+                                class="grid size-8 shrink-0 place-items-center rounded-xl bg-primary font-display text-sm font-extrabold text-primary-foreground sm:size-9 sm:text-base"
                             >
                                 {{
                                     (store.name || 'M').charAt(0).toUpperCase()
                                 }}
                             </span>
                             <span
-                                class="truncate font-display text-lg font-extrabold tracking-tight"
+                                class="truncate font-display text-base font-extrabold tracking-tight sm:text-lg"
                             >
                                 {{ store.name }}
                             </span>
@@ -373,13 +373,13 @@ useReveal();
                 />
 
                 <div
-                    class="flex flex-1 basis-0 items-center justify-end gap-1 md:gap-1.5"
+                    class="flex shrink-0 items-center justify-end gap-1 md:flex-1 md:basis-0 md:gap-1.5"
                 >
                     <Button
                         variant="ghost"
                         size="icon"
                         as-child
-                        class="relative rounded-full hover:bg-muted"
+                        class="relative hidden rounded-full hover:bg-muted sm:inline-flex"
                         aria-label="Favoritos"
                     >
                         <Link href="/favoritos">
@@ -462,13 +462,11 @@ useReveal();
                             variant="outline"
                             size="sm"
                             as-child
-                            class="rounded-full font-medium"
+                            class="hidden rounded-full font-medium sm:inline-flex"
                         >
                             <Link href="/admin">
                                 <LayoutDashboard class="size-4" />
-                                <span class="hidden sm:inline">{{
-                                    t('panel')
-                                }}</span>
+                                <span>{{ t('panel') }}</span>
                             </Link>
                         </Button>
                         <Button
@@ -476,25 +474,21 @@ useReveal();
                             variant="outline"
                             size="sm"
                             as-child
-                            class="rounded-full font-medium"
+                            class="hidden rounded-full font-medium sm:inline-flex"
                         >
                             <Link href="/mis-pedidos">
                                 <Package class="size-4" />
-                                <span class="hidden sm:inline"
-                                    >Mis Pedidos</span
-                                >
+                                <span>Mis Pedidos</span>
                             </Link>
                         </Button>
                         <Button
                             variant="ghost"
                             size="sm"
-                            class="rounded-full hover:bg-muted"
+                            class="hidden rounded-full hover:bg-muted sm:inline-flex"
                             @click="handleLogout"
                         >
                             <LogOut class="size-4" />
-                            <span class="hidden sm:inline">{{
-                                t('logout')
-                            }}</span>
+                            <span>{{ t('logout') }}</span>
                         </Button>
                     </template>
                     <Button
@@ -521,84 +515,170 @@ useReveal();
                                 <Menu class="size-5" />
                             </Button>
                         </SheetTrigger>
-                        <SheetContent side="left" class="w-72 p-6">
-                            <SheetTitle
-                                class="mb-4 font-display text-lg font-bold"
-                            >
-                                {{ store.name }}
-                            </SheetTitle>
-                            <SheetDescription class="sr-only">
-                                Menú de navegación y buscador de la tienda
-                            </SheetDescription>
-                            <LiveSearch
-                                class="mb-4"
-                                :placeholder="t('search_placeholder')"
-                                compact
-                            />
-                            <nav class="flex flex-col gap-1">
-                                <Link
-                                    v-for="item in mobileMenuItems"
-                                    :key="item.label"
-                                    :href="item.href"
-                                    class="rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-muted"
+                        <SheetContent
+                            side="left"
+                            class="flex w-72 flex-col justify-between overflow-y-auto p-6"
+                        >
+                            <div>
+                                <SheetTitle
+                                    class="mb-4 font-display text-lg font-bold"
                                 >
-                                    {{ item.label }}
-                                </Link>
-                            </nav>
+                                    {{ store.name }}
+                                </SheetTitle>
+                                <SheetDescription class="sr-only">
+                                    Menú de navegación y buscador de la tienda
+                                </SheetDescription>
+                                <LiveSearch
+                                    class="mb-4"
+                                    :placeholder="t('search_placeholder')"
+                                    compact
+                                />
+                                <nav class="flex flex-col gap-1">
+                                    <Link
+                                        v-for="item in mobileMenuItems"
+                                        :key="item.label"
+                                        :href="item.href"
+                                        class="rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-muted"
+                                    >
+                                        {{ item.label }}
+                                    </Link>
+                                </nav>
 
-                            <!-- Instalación PWA en móvil -->
-                            <div
-                                v-if="canInstallPwa"
-                                class="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-3 text-xs"
-                            >
+                                <!-- Instalación PWA en móvil -->
                                 <div
-                                    class="mb-1 flex items-center gap-2 font-semibold text-foreground"
+                                    v-if="canInstallPwa"
+                                    class="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-3 text-xs"
                                 >
-                                    <Smartphone class="size-4 text-primary" />
-                                    <span>App Móvil</span>
+                                    <div
+                                        class="mb-1 flex items-center gap-2 font-semibold text-foreground"
+                                    >
+                                        <Smartphone
+                                            class="size-4 text-primary"
+                                        />
+                                        <span>App Móvil</span>
+                                    </div>
+                                    <p class="mb-2.5 text-muted-foreground">
+                                        Instala la tienda en tu pantalla de
+                                        inicio para navegar más rápido.
+                                    </p>
+                                    <Button
+                                        size="sm"
+                                        class="h-8 w-full gap-1.5 rounded-lg text-xs font-medium"
+                                        @click="promptInstallPwa"
+                                    >
+                                        <Download class="size-3.5" />
+                                        Instalar App
+                                    </Button>
                                 </div>
-                                <p class="mb-2.5 text-muted-foreground">
-                                    Instala la tienda en tu pantalla de inicio
-                                    para navegar más rápido.
-                                </p>
-                                <Button
-                                    size="sm"
-                                    class="h-8 w-full gap-1.5 rounded-lg text-xs font-medium"
-                                    @click="promptInstallPwa"
-                                >
-                                    <Download class="size-3.5" />
-                                    Instalar App
-                                </Button>
                             </div>
 
-                            <!-- Selector de Modo Oscuro / Claro en móvil -->
                             <div
-                                class="mt-4 flex items-center justify-between border-t border-border pt-4"
+                                class="mt-4 space-y-4 border-t border-border pt-4"
                             >
-                                <span
-                                    class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+                                <!-- Selector de Modo Oscuro / Claro en móvil -->
+                                <div class="flex items-center justify-between">
+                                    <span
+                                        class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+                                    >
+                                        Tema visual
+                                    </span>
+                                    <button
+                                        type="button"
+                                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted"
+                                        @click="toggleTheme"
+                                    >
+                                        <Sun
+                                            v-if="resolvedAppearance === 'dark'"
+                                            class="size-3.5 text-amber-400"
+                                        />
+                                        <Moon
+                                            v-else
+                                            class="size-3.5 text-muted-foreground"
+                                        />
+                                        <span>{{
+                                            resolvedAppearance === 'dark'
+                                                ? 'Modo Oscuro'
+                                                : 'Modo Claro'
+                                        }}</span>
+                                    </button>
+                                </div>
+
+                                <!-- Sesión de usuario en móvil -->
+                                <div
+                                    v-if="user"
+                                    class="border-t border-border/60 pt-3"
                                 >
-                                    Tema visual
-                                </span>
-                                <button
-                                    type="button"
-                                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted"
-                                    @click="toggleTheme"
+                                    <div class="mb-2 flex items-center gap-2">
+                                        <div
+                                            class="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary"
+                                        >
+                                            {{
+                                                (user.name || 'U')
+                                                    .charAt(0)
+                                                    .toUpperCase()
+                                            }}
+                                        </div>
+                                        <div class="min-w-0 flex-1">
+                                            <p
+                                                class="truncate text-xs font-semibold text-foreground"
+                                            >
+                                                {{ user.name }}
+                                            </p>
+                                            <p
+                                                class="truncate text-[11px] text-muted-foreground"
+                                            >
+                                                {{ user.email }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-col gap-1">
+                                        <Link
+                                            :href="
+                                                isStaff
+                                                    ? '/admin'
+                                                    : '/mis-pedidos'
+                                            "
+                                            class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-muted"
+                                        >
+                                            <component
+                                                :is="
+                                                    isStaff
+                                                        ? LayoutDashboard
+                                                        : Package
+                                                "
+                                                class="size-4 text-muted-foreground"
+                                            />
+                                            <span>{{
+                                                isStaff
+                                                    ? t('panel')
+                                                    : 'Mis Pedidos'
+                                            }}</span>
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            class="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive transition hover:bg-destructive/10"
+                                            @click="handleLogout"
+                                        >
+                                            <LogOut class="size-4" />
+                                            <span>{{ t('logout') }}</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div
+                                    v-else
+                                    class="border-t border-border/60 pt-3"
                                 >
-                                    <Sun
-                                        v-if="resolvedAppearance === 'dark'"
-                                        class="size-3.5 text-amber-400"
-                                    />
-                                    <Moon
-                                        v-else
-                                        class="size-3.5 text-muted-foreground"
-                                    />
-                                    <span>{{
-                                        resolvedAppearance === 'dark'
-                                            ? 'Modo Oscuro'
-                                            : 'Modo Claro'
-                                    }}</span>
-                                </button>
+                                    <Button
+                                        as-child
+                                        size="sm"
+                                        class="w-full rounded-lg text-xs"
+                                    >
+                                        <Link :href="login()">
+                                            <LogIn class="mr-1.5 size-3.5" />
+                                            {{ t('login') }}
+                                        </Link>
+                                    </Button>
+                                </div>
                             </div>
                         </SheetContent>
                     </Sheet>

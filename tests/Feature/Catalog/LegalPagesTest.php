@@ -17,3 +17,13 @@ test('the terms of use are public', function () {
             ->component('catalog/Legal')
             ->where('page', 'terminos'));
 });
+
+test('legal terms page does not advertise the storefront as a test or beta site', function () {
+    $content = file_get_contents(resource_path('js/pages/catalog/Legal.vue'));
+
+    expect($content)
+        ->not->toContain('Versión de prueba')
+        ->not->toContain('etapa de prueba')
+        ->toContain('Operación comercial')
+        ->toContain('Marcas y propiedad intelectual');
+});

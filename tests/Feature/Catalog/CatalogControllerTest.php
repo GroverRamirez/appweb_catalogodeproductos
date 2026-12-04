@@ -7,7 +7,6 @@ use App\Models\ProductView;
 use App\Services\ExchangeRate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
-use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -356,5 +355,34 @@ test('catalog show returns related products from same category', function () {
             ->loadDeferredProps(fn (Assert $deferred) => $deferred
                 ->has('related', 3)
             )
+        );
+});
+
+test('public catalog endpoints never expose product cost and preserve brand on newest', function () {
+    $brand = Brand::factory()->create(['nombre' => 'Dahua', 'activo' => true]);
+    Product::factory()->create([
+        'marca_id' => $brand->id,
+        'costo' => 99.50,
+        'precio' => 150.00,
+        'activo' => true,
+    ]);
+
+    Cache::flush();
+
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('newest', 1)
+            ->where('newest.0.brand.name', 'Dahua')
+            ->missing('newest.0.cost')
+            ->missing('newest.0.costo')
+        );
+
+    $this->get(route('catalog.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('products.data', 1)
+            ->missing('products.data.0.cost')
+            ->missing('products.data.0.costo')
         );
 });

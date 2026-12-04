@@ -5,10 +5,11 @@ import {
     Minus,
     Plus,
     ShoppingCart,
+    Sparkles,
     Trash2,
     X,
 } from 'lucide-vue-next';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     Sheet,
@@ -18,8 +19,8 @@ import {
     SheetTitle,
 } from '@/components/ui/sheet';
 import { useCart } from '@/composables/useCart';
-import { formatPrice } from '@/lib/catalog';
-import type { StoreSettings } from '@/lib/catalog';
+import { formatPrice, productMainImage } from '@/lib/catalog';
+import type { CatalogProduct, StoreSettings } from '@/lib/catalog';
 
 const {
     items,
@@ -27,6 +28,7 @@ const {
     subtotal,
     drawerOpen,
     setQuantity,
+    add,
     remove,
     clear,
     validate,
@@ -36,12 +38,59 @@ const {
 const page = usePage();
 const store = computed(() => page.props.store as StoreSettings);
 
-// Validar al abrir el drawer (respeta el cooldown de 5 min del composable)
-watch(drawerOpen, (open) => {
-    if (open && items.value.length) {
-        validate();
+// Sugerencias de venta cruzada (cross-selling)
+const suggestions = ref<CatalogProduct[]>([]);
+const loadingSuggestions = ref(false);
+
+const loadSuggestions = async () => {
+    if (!items.value.length) {
+        suggestions.value = [];
+
+        return;
     }
-});
+
+    loadingSuggestions.value = true;
+
+    try {
+        const exclude = items.value.map((i) => i.product_id).join(',');
+        const res = await fetch(
+            `/catalogo/sugerencias-carrito?exclude_ids=${exclude}`,
+        );
+
+        if (res.ok) {
+            const data = await res.json();
+            suggestions.value = data.products ?? [];
+        }
+    } catch {
+        // Ignorar fallas de red silenciosas
+    } finally {
+        loadingSuggestions.value = false;
+    }
+};
+
+const addSuggestion = (product: CatalogProduct) => {
+    add({
+        product_id: product.id,
+        slug: product.slug,
+        name: product.name,
+        code: product.code,
+        price: Number(product.sale_price ?? product.price),
+        image: productMainImage(product),
+    });
+    // Remover de la lista visible para feedback instantáneo
+    suggestions.value = suggestions.value.filter((p) => p.id !== product.id);
+};
+
+// Validar al abrir el drawer (respeta el cooldown de 5 min del composable)
+watch(
+    () => [drawerOpen.value, items.value.length],
+    ([open, len]) => {
+        if (open && len) {
+            validate();
+            loadSuggestions();
+        }
+    },
+);
 </script>
 
 <template>
@@ -183,6 +232,63 @@ watch(drawerOpen, (open) => {
                         </div>
                     </li>
                 </ul>
+
+                <!-- Venta cruzada / Complementos sugeridos -->
+                <div
+                    v-if="items.length > 0 && suggestions.length > 0"
+                    class="mt-4 border-t pt-3"
+                >
+                    <p
+                        class="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-foreground"
+                    >
+                        <Sparkles class="size-3.5 text-amber-500" />
+                        <span>Complementa tu pedido</span>
+                    </p>
+                    <div class="space-y-2">
+                        <div
+                            v-for="s in suggestions"
+                            :key="s.id"
+                            class="flex items-center gap-2.5 rounded-lg border border-border/70 bg-card p-2 text-xs transition hover:border-primary/40"
+                        >
+                            <img
+                                v-if="productMainImage(s)"
+                                :src="productMainImage(s)!"
+                                :alt="s.name"
+                                class="size-11 shrink-0 rounded-md object-cover"
+                            />
+                            <div
+                                v-else
+                                class="size-11 shrink-0 rounded-md bg-muted"
+                            ></div>
+                            <div class="min-w-0 flex-1">
+                                <Link
+                                    :href="`/catalogo/${s.slug}`"
+                                    class="line-clamp-1 font-medium hover:underline"
+                                    @click="drawerOpen = false"
+                                >
+                                    {{ s.name }}
+                                </Link>
+                                <p class="font-semibold text-primary">
+                                    {{
+                                        formatPrice(
+                                            s.sale_price ?? s.price,
+                                            store.currency_symbol,
+                                        )
+                                    }}
+                                </p>
+                            </div>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                class="h-7 shrink-0 gap-1 rounded-full px-2.5 text-[11px] font-semibold hover:bg-primary hover:text-primary-foreground"
+                                @click="addSuggestion(s)"
+                            >
+                                <Plus class="size-3" />
+                                <span>Agregar</span>
+                            </Button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div v-if="items.length" class="space-y-3 border-t bg-muted/30 p-4">

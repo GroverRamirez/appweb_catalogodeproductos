@@ -83,7 +83,7 @@ class HandleInertiaRequests extends Middleware
             'locale' => App::getLocale(),
             'translations' => fn () => trans('catalog'),
             'store' => fn () => [
-                'name' => Setting::get('store_name', 'Mi Catálogo'),
+                'name' => Setting::get('store_name', config('app.name', 'PC Store Pro')),
                 'tagline' => Setting::get('store_tagline', ''),
                 'whatsapp' => Setting::get('whatsapp_number', ''),
                 'whatsapp_template' => Setting::get(
@@ -112,6 +112,10 @@ class HandleInertiaRequests extends Middleware
                     'bank_account_holder' => (string) Setting::get('bank_account_holder', ''),
                     'bank_account_number' => (string) Setting::get('bank_account_number', ''),
                     'bank_payment_instructions' => (string) Setting::get('bank_payment_instructions', ''),
+                ],
+                'shipping' => [
+                    'shipping_cost_flat' => (float) Setting::get('shipping_cost_flat', 25.00),
+                    'free_shipping_threshold' => (float) Setting::get('free_shipping_threshold', 300.00),
                 ],
             ],
         ];

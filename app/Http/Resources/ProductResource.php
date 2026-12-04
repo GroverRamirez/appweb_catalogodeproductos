@@ -64,6 +64,10 @@ class ProductResource extends JsonResource
             'current_price' => $rates->toBs($this->current_price, $rate),
             'is_on_sale' => (bool) $this->is_on_sale,
 
+            // Reseñas y calificaciones
+            'rating_avg' => round((float) ($this->reviews_avg_calificacion ?? $this->rating_avg ?? $this->averageRating()), 1),
+            'reviews_count' => (int) ($this->approved_reviews_count ?? $this->reviews_count ?? $this->reviewsCount()),
+
             'created_at' => $this->created_at?->toIso8601String(),
 
             // ── Relaciones condicionales ───────────────────────────────────────

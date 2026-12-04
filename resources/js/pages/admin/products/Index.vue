@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     AlertTriangle,
+    Barcode,
     CheckCircle2,
     Coins,
     FileUp,
@@ -263,6 +264,16 @@ async function runImport() {
                         <Coins class="size-4" /> Cargar costos
                     </Link>
                 </Button>
+                <Button
+                    v-if="can('products.view')"
+                    as-child
+                    variant="outline"
+                    class="rounded-full"
+                >
+                    <Link href="/admin/products/labels">
+                        <Barcode class="size-4" /> Imprimir etiquetas
+                    </Link>
+                </Button>
                 <Button as-child class="rounded-md">
                     <Link href="/admin/products/create">
                         <Plus class="size-4" /> Nuevo producto
@@ -426,6 +437,18 @@ async function runImport() {
                                 </Badge>
                             </td>
                             <td class="px-3 py-2 text-right">
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    as-child
+                                    title="Imprimir etiquetas"
+                                >
+                                    <Link
+                                        :href="`/admin/products/labels?product_id=${p.id}`"
+                                    >
+                                        <Barcode class="size-4" />
+                                    </Link>
+                                </Button>
                                 <Button variant="ghost" size="icon-sm" as-child>
                                     <Link
                                         :href="`/admin/products/${p.id}/edit`"

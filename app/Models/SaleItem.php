@@ -17,12 +17,23 @@ class SaleItem extends Model
 
     protected $fillable = [
         'sale_id',
+        'venta_id',
         'product_id',
+        'producto_id',
         'product_name_snapshot',
+        'producto_nombre_copia',
         'product_code_snapshot',
+        'producto_codigo_copia',
+        'numero_serie',
+        'serial_number',
+        'meses_garantia',
+        'warranty_months',
         'quantity',
+        'cantidad',
         'unit_price',
+        'precio_unitario',
         'unit_cost',
+        'costo_unitario',
     ];
 
     protected function casts(): array
@@ -31,6 +42,7 @@ class SaleItem extends Model
             'cantidad' => 'integer',
             'precio_unitario' => 'decimal:2',
             'costo_unitario' => 'decimal:2',
+            'meses_garantia' => 'integer',
         ];
     }
 
@@ -41,6 +53,8 @@ class SaleItem extends Model
             'product_id' => 'producto_id',
             'product_name_snapshot' => 'producto_nombre_copia',
             'product_code_snapshot' => 'producto_codigo_copia',
+            'serial_number' => 'numero_serie',
+            'warranty_months' => 'meses_garantia',
             'quantity' => 'cantidad',
             'unit_price' => 'precio_unitario',
             'unit_cost' => 'costo_unitario',

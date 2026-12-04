@@ -12,6 +12,7 @@ use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\ProductAttribute;
 use App\Models\ProductImage;
+use App\Services\ExchangeRate;
 use App\Services\ImageProcessor;
 use App\Services\InventoryLedger;
 use Illuminate\Http\RedirectResponse;
@@ -194,6 +195,38 @@ class ProductController extends Controller
         $product->update(['is_active' => ! $product->is_active]);
 
         return back()->with('success', $product->is_active ? 'Producto activado.' : 'Producto desactivado.');
+    }
+
+    /**
+     * Vista de impresión de etiquetas de código de barras y precios.
+     */
+    public function labels(Request $request): Response
+    {
+        $selectedProductId = $request->integer('product_id');
+
+        $rates = app(ExchangeRate::class);
+
+        $products = Product::query()
+            ->active()
+            ->orderBy('nombre')
+            ->get(['id', 'nombre', 'codigo', 'precio', 'precio_oferta', 'categoria_id', 'marca_id'])
+            ->map(function (Product $p) use ($rates) {
+                $p->setAttribute('precio', $rates->toBs($p->price));
+                $p->setAttribute('precio_oferta', $p->sale_price !== null ? $rates->toBs($p->sale_price) : null);
+
+                return [
+                    'id' => $p->id,
+                    'code' => $p->code,
+                    'name' => $p->name,
+                    'price' => (float) $p->precio,
+                    'sale_price' => $p->precio_oferta !== null ? (float) $p->precio_oferta : null,
+                ];
+            });
+
+        return Inertia::render('admin/products/Labels', [
+            'products' => $products,
+            'selectedProductId' => $selectedProductId ?: null,
+        ]);
     }
 
     protected function syncAttributes(Product $product, array $attributes): void

@@ -82,6 +82,20 @@ const lowStock = computed(
                     <h3 class="text-base leading-snug font-semibold">
                         {{ product.name }}
                     </h3>
+                    <div
+                        v-if="
+                            product.reviews_count && product.reviews_count > 0
+                        "
+                        class="mt-1 flex items-center gap-1 text-xs font-medium"
+                    >
+                        <Star class="size-3.5 fill-amber-400 text-amber-400" />
+                        <span class="font-bold text-foreground">{{
+                            product.rating_avg
+                        }}</span>
+                        <span class="text-muted-foreground"
+                            >({{ product.reviews_count }})</span
+                        >
+                    </div>
                 </div>
                 <Star
                     v-if="product.is_featured"

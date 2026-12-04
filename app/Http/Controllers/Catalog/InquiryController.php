@@ -148,8 +148,22 @@ class InquiryController extends Controller
                 }
             }
 
+            // Calcular costo de envío si aplica
+            $deliveryType = $data['delivery_type'] ?? 'pickup';
+            $shippingCost = 0.0;
+            if ($deliveryType === 'shipping') {
+                $flatRate = (float) Setting::get('shipping_cost_flat', 25.00);
+                $freeThreshold = (float) Setting::get('free_shipping_threshold', 300.00);
+                $shippingCost = ($total >= $freeThreshold && $freeThreshold > 0) ? 0.0 : $flatRate;
+            }
+
             $inquiry->update([
-                'total_estimated' => max(0, $total - $discount),
+                'delivery_type' => $deliveryType,
+                'shipping_cost' => $shippingCost,
+                'shipping_city' => $data['shipping_city'] ?? null,
+                'shipping_address' => $data['shipping_address'] ?? null,
+                'shipping_reference' => $data['shipping_reference'] ?? null,
+                'total_estimated' => max(0, $total - $discount + $shippingCost),
                 'coupon_code' => $couponCode,
                 'discount_amount' => $discount > 0 ? $discount : null,
                 // El uso ya quedó tomado arriba; la bandera es lo que permite

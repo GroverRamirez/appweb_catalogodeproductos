@@ -9,10 +9,13 @@ use App\Models\Banner;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductReview;
 use App\Models\ProductView;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\ExchangeRate;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -76,7 +79,7 @@ class CatalogController extends Controller
             'newest' => ProductResource::collection(
                 Product::query()
                     ->active()
-                    ->with(['mainImage', 'category:id,nombre'])
+                    ->with(['mainImage', 'category:id,nombre', 'brand:id,nombre'])
                     ->latest()
                     ->take(10)
                     ->get()
@@ -214,6 +217,30 @@ class CatalogController extends Controller
         ]);
     }
 
+    /**
+     * Devuelve productos complementarios para venta cruzada (cross-selling)
+     * en el carrito desplegable y checkout.
+     */
+    public function cartSuggestions(Request $request): JsonResponse
+    {
+        $excludeRaw = (string) $request->input('exclude_ids', '');
+        $excludeIds = array_filter(array_map('intval', explode(',', $excludeRaw)));
+
+        $products = Product::query()
+            ->active()
+            ->where('stock', '>', 0)
+            ->when(! empty($excludeIds), fn ($q) => $q->whereNotIn('id', $excludeIds))
+            ->with(['mainImage', 'category:id,nombre', 'brand:id,nombre'])
+            ->orderByDesc('destacado')
+            ->orderByDesc('visitas')
+            ->limit(4)
+            ->get();
+
+        return response()->json([
+            'products' => ProductResource::collection($products),
+        ]);
+    }
+
     public function show(Request $request, string $slug): Response
     {
         $product = Product::query()
@@ -279,6 +306,8 @@ class CatalogController extends Controller
             'product' => new ProductResource($product),
             'related' => Inertia::defer(fn () => ProductResource::collection($this->buildRelated($product, 8))),
             'alsoViewed' => Inertia::defer(fn () => ProductResource::collection($this->buildAlsoViewed($product, 4))),
+            'crossSelling' => Inertia::defer(fn () => ProductResource::collection($this->buildCrossSelling($product, 4))),
+            'reviewsData' => Inertia::defer(fn () => $this->buildReviewsData($product, $request->user())),
             'seo' => [
                 'title' => $product->name,
                 'description' => $description,
@@ -288,6 +317,95 @@ class CatalogController extends Controller
                 'json_ld' => $jsonLd,
             ],
         ]);
+    }
+
+    /**
+     * Complementos sugeridos (venta cruzada) para la ficha del producto.
+     */
+    protected function buildCrossSelling(Product $product, int $count = 4): Collection
+    {
+        return Product::query()
+            ->active()
+            ->where('stock', '>', 0)
+            ->where('id', '!=', $product->id)
+            ->where('categoria_id', $product->categoria_id)
+            ->with(['mainImage', 'category:id,nombre', 'brand:id,nombre'])
+            ->orderByDesc('visitas')
+            ->limit($count)
+            ->get();
+    }
+
+    /**
+     * Datos y resumen de calificaciones/opiniones de clientes para el producto.
+     */
+    protected function buildReviewsData(Product $product, ?User $user): array
+    {
+        $reviews = $product->approvedReviews()
+            ->with('user:id,name')
+            ->latest()
+            ->get();
+
+        $avg = round((float) ($reviews->avg('calificacion') ?? 0), 1);
+        $count = $reviews->count();
+
+        $breakdown = [
+            5 => $reviews->where('calificacion', 5)->count(),
+            4 => $reviews->where('calificacion', 4)->count(),
+            3 => $reviews->where('calificacion', 3)->count(),
+            2 => $reviews->where('calificacion', 2)->count(),
+            1 => $reviews->where('calificacion', 1)->count(),
+        ];
+
+        $userReview = $user ? $reviews->firstWhere('usuario_id', $user->id) : null;
+
+        return [
+            'average' => $avg,
+            'count' => $count,
+            'breakdown' => $breakdown,
+            'user_review' => $userReview ? [
+                'id' => $userReview->id,
+                'rating' => $userReview->rating,
+                'comment' => $userReview->comment,
+                'created_at' => $userReview->created_at?->diffForHumans(),
+            ] : null,
+            'list' => $reviews->map(fn ($r) => [
+                'id' => $r->id,
+                'rating' => $r->rating,
+                'comment' => $r->comment,
+                'user_name' => $r->user?->name ?? 'Cliente verificado',
+                'created_at' => $r->created_at?->diffForHumans(),
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * Guarda o actualiza la reseña de un cliente sobre un producto.
+     */
+    public function storeReview(Request $request, Product $product): RedirectResponse
+    {
+        $data = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'comment' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'rating.required' => 'Debes seleccionar una puntuación de 1 a 5 estrellas.',
+            'rating.min' => 'La calificación mínima es 1 estrella.',
+            'rating.max' => 'La calificación máxima es 5 estrellas.',
+            'comment.max' => 'El comentario no puede superar los 1000 caracteres.',
+        ]);
+
+        ProductReview::updateOrCreate(
+            [
+                'producto_id' => $product->id,
+                'usuario_id' => $request->user()->id,
+            ],
+            [
+                'calificacion' => $data['rating'],
+                'comentario' => ! empty($data['comment']) ? trim($data['comment']) : null,
+                'es_aprobado' => true,
+            ]
+        );
+
+        return back()->with('success', '¡Gracias por tu opinión! Tu calificación ha sido registrada.');
     }
 
     /**

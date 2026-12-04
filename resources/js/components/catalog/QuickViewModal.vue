@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowRight, Flame, Phone } from 'lucide-vue-next';
+import { ArrowRight, Flame, Phone, Star } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -111,6 +111,23 @@ const consultViaWhatsApp = () => {
                         <DialogDescription class="sr-only">
                             Vista rápida del producto {{ product.name }}
                         </DialogDescription>
+                        <div
+                            v-if="
+                                product.reviews_count &&
+                                product.reviews_count > 0
+                            "
+                            class="flex items-center gap-1 text-xs font-medium"
+                        >
+                            <Star
+                                class="size-3.5 fill-amber-400 text-amber-400"
+                            />
+                            <span class="font-bold text-foreground">{{
+                                product.rating_avg
+                            }}</span>
+                            <span class="text-muted-foreground"
+                                >({{ product.reviews_count }} opiniones)</span
+                            >
+                        </div>
                         <p
                             v-if="product.brand"
                             class="text-xs text-muted-foreground"

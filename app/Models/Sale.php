@@ -19,31 +19,61 @@ class Sale extends Model
 
     public const STATUSES = ['confirmada', 'anulada'];
 
+    public const PAYMENT_CONDITIONS = ['contado', 'credito'];
+
+    public const PAYMENT_STATUSES = ['pagado', 'parcial', 'pendiente'];
+
     /**
      * Métodos aceptados en ventas nuevas. 'tarjeta' ya no se ofrece, pero las
      * ventas antiguas con ese método se siguen mostrando (ver lib/sales.ts).
      */
-    public const PAYMENT_METHODS = ['efectivo', 'qr', 'transferencia'];
+    public const PAYMENT_METHODS = ['efectivo', 'qr', 'transferencia', 'credito'];
 
     public const ORIGINS = ['mostrador', 'consulta'];
 
     protected $fillable = [
         'receipt_number',
+        'numero_recibo',
         'inquiry_id',
+        'consulta_id',
+        'caja_sesion_id',
+        'cash_register_session_id',
         'client_id',
+        'cliente_id',
         'origin',
+        'origen',
         'customer_name',
+        'cliente_nombre',
         'customer_phone',
+        'cliente_telefono',
         'payment_method',
+        'metodo_pago',
+        'payment_condition',
+        'condicion_pago',
+        'payment_status',
+        'estado_pago',
+        'paid_amount',
+        'monto_pagado',
+        'pending_balance',
+        'saldo_pendiente',
+        'payment_due_date',
+        'fecha_limite_pago',
         'subtotal',
         'discount_amount',
+        'descuento_monto',
         'total',
         'exchange_rate',
+        'tipo_cambio',
         'status',
+        'estado',
         'notes',
+        'notas',
         'created_by',
+        'creado_por',
         'voided_by',
+        'anulado_por',
         'voided_at',
+        'anulado_en',
     ];
 
     protected function casts(): array
@@ -53,6 +83,9 @@ class Sale extends Model
             'subtotal' => 'decimal:2',
             'descuento_monto' => 'decimal:2',
             'total' => 'decimal:2',
+            'monto_pagado' => 'decimal:2',
+            'saldo_pendiente' => 'decimal:2',
+            'fecha_limite_pago' => 'date',
             'tipo_cambio' => 'decimal:4',
             'anulado_en' => 'datetime',
         ];
@@ -71,11 +104,17 @@ class Sale extends Model
         return [
             'receipt_number' => 'numero_recibo',
             'inquiry_id' => 'consulta_id',
+            'cash_register_session_id' => 'caja_sesion_id',
             'client_id' => 'cliente_id',
             'origin' => 'origen',
             'customer_name' => 'cliente_nombre',
             'customer_phone' => 'cliente_telefono',
             'payment_method' => 'metodo_pago',
+            'payment_condition' => 'condicion_pago',
+            'payment_status' => 'estado_pago',
+            'paid_amount' => 'monto_pagado',
+            'pending_balance' => 'saldo_pendiente',
+            'payment_due_date' => 'fecha_limite_pago',
             'discount_amount' => 'descuento_monto',
             'exchange_rate' => 'tipo_cambio',
             'status' => 'estado',
@@ -91,6 +130,11 @@ class Sale extends Model
         return $this->belongsTo(Inquiry::class, 'consulta_id');
     }
 
+    public function cashRegisterSession(): BelongsTo
+    {
+        return $this->belongsTo(CashRegisterSession::class, 'caja_sesion_id');
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class, 'cliente_id');
@@ -99,6 +143,11 @@ class Sale extends Model
     public function items(): HasMany
     {
         return $this->hasMany(SaleItem::class, 'venta_id');
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalePayment::class, 'venta_id')->latest('id');
     }
 
     public function creator(): BelongsTo

@@ -3,8 +3,10 @@
 use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\BrandController;
+use App\Http\Controllers\Admin\CashRegisterController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\ClientController;
+use App\Http\Controllers\Admin\ClientPaymentController;
 use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ImportProductsController;
@@ -66,6 +68,10 @@ Route::middleware(['auth', 'verified', 'can:access-admin'])
             ->middleware('permission:products.update')
             ->name('products.toggle-active');
 
+        Route::get('products/labels', [ProductController::class, 'labels'])
+            ->middleware('permission:products.view')
+            ->name('products.labels');
+
         // Sin destroy: un producto se desactiva, no se elimina.
         Route::resource('products', ProductController::class)
             ->except(['show', 'destroy'])
@@ -105,11 +111,20 @@ Route::middleware(['auth', 'verified', 'can:access-admin'])
             ->middlewareFor(['create', 'store'], 'permission:clients.create')
             ->middlewareFor(['edit', 'update'], 'permission:clients.update')
             ->middlewareFor('destroy', 'permission:clients.delete');
+        Route::post('clients/{client}/payments', [ClientPaymentController::class, 'store'])
+            ->middleware('permission:sales.create')
+            ->name('clients.payments.store');
 
         // Debe ir antes del resource para no chocar con el wildcard {sale}
         Route::get('sales/client-lookup', [SaleController::class, 'clientLookup'])
             ->middleware('permission:sales.create')
             ->name('sales.client-lookup');
+        Route::get('sales/{sale}/pdf', [SaleController::class, 'receiptPdf'])
+            ->middleware('permission:sales.view')
+            ->name('sales.pdf');
+        Route::get('sales/{sale}/proforma', [SaleController::class, 'proforma'])
+            ->middleware('permission:sales.view')
+            ->name('sales.proforma');
         Route::patch('sales/{sale}/void', [SaleController::class, 'void'])
             ->middleware('permission:sales.void')
             ->name('sales.void');
@@ -117,6 +132,27 @@ Route::middleware(['auth', 'verified', 'can:access-admin'])
             ->only(['index', 'create', 'store', 'show'])
             ->middlewareFor(['index', 'show'], 'permission:sales.view')
             ->middlewareFor(['create', 'store'], 'permission:sales.create');
+
+        Route::prefix('caja')->name('cash-registers.')->group(function () {
+            Route::get('/', [CashRegisterController::class, 'index'])
+                ->middleware('permission:sales.view')
+                ->name('index');
+            Route::get('/actual', [CashRegisterController::class, 'current'])
+                ->middleware('permission:sales.create')
+                ->name('current');
+            Route::post('/apertura', [CashRegisterController::class, 'open'])
+                ->middleware('permission:sales.create')
+                ->name('open');
+            Route::post('/movimiento', [CashRegisterController::class, 'storeMovement'])
+                ->middleware('permission:sales.create')
+                ->name('movement');
+            Route::post('/{session}/cierre', [CashRegisterController::class, 'close'])
+                ->middleware('permission:sales.create')
+                ->name('close');
+            Route::get('/{session}', [CashRegisterController::class, 'show'])
+                ->middleware('permission:sales.view')
+                ->name('show');
+        });
 
         Route::resource('banners', BannerController::class)
             ->except(['show'])
@@ -141,6 +177,9 @@ Route::middleware(['auth', 'verified', 'can:access-admin'])
         Route::get('inquiries/{inquiry}', [InquiryController::class, 'show'])
             ->middleware('permission:inquiries.view')
             ->name('inquiries.show');
+        Route::get('inquiries/{inquiry}/proforma', [InquiryController::class, 'proforma'])
+            ->middleware('permission:inquiries.view')
+            ->name('inquiries.proforma');
         Route::patch('inquiries/{inquiry}', [InquiryController::class, 'update'])
             ->middleware('permission:inquiries.update')
             ->name('inquiries.update');

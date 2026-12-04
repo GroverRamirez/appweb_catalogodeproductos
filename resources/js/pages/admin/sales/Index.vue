@@ -95,7 +95,7 @@ watch([q, status], () => {
                 />
                 <Input
                     v-model="q"
-                    placeholder="Buscar por recibo, cliente o teléfono..."
+                    placeholder="Buscar por recibo, cliente, teléfono o N° de serie..."
                     class="pl-8"
                 />
             </div>

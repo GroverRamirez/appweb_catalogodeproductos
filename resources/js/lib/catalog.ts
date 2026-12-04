@@ -10,6 +10,8 @@ export type CatalogProduct = {
     stock: number;
     short_description: string | null;
     is_featured: boolean;
+    rating_avg?: number;
+    reviews_count?: number;
     created_at?: string;
     main_image?: { path: string; url?: string } | null;
     mainImage?: { path: string; url?: string } | null; // alias camelCase (menos común)
@@ -25,6 +27,11 @@ export type PaymentSettings = {
     bank_account_holder: string;
     bank_account_number: string;
     bank_payment_instructions: string;
+};
+
+export type ShippingSettings = {
+    shipping_cost_flat: number;
+    free_shipping_threshold: number;
 };
 
 export type StoreSettings = {
@@ -47,6 +54,7 @@ export type StoreSettings = {
     logo_url: string | null;
     favicon_url: string | null;
     payment?: PaymentSettings;
+    shipping?: ShippingSettings;
 };
 
 export const imageUrl = (path?: string | null): string | null => {

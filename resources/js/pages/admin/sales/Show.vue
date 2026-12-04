@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Printer } from 'lucide-vue-next';
+import {
+    ArrowLeft,
+    Ban,
+    CreditCard,
+    Download,
+    FileText,
+    Printer,
+} from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,9 +34,21 @@ type Item = {
     product_id: number | null;
     product_name_snapshot: string;
     product_code_snapshot: string | null;
+    numero_serie?: string | null;
+    meses_garantia?: number | null;
     quantity: number;
     unit_price: string;
     subtotal: number;
+};
+
+type SalePaymentItem = {
+    id: number;
+    numero_recibo_pago: number;
+    monto: string | number;
+    metodo_pago: string;
+    comprobante_numero: string | null;
+    created_at: string;
+    user?: { id: number; name: string } | null;
 };
 
 type SaleDetail = {
@@ -39,6 +58,11 @@ type SaleDetail = {
     customer_name: string | null;
     customer_phone: string | null;
     payment_method: string;
+    condicion_pago?: string;
+    estado_pago?: string;
+    monto_pagado?: string | number;
+    saldo_pendiente?: string | number;
+    fecha_limite_pago?: string | null;
     subtotal: string;
     discount_amount: string;
     total: string;
@@ -46,6 +70,7 @@ type SaleDetail = {
     notes: string | null;
     created_at: string;
     items: Item[];
+    payments?: SalePaymentItem[];
     inquiry: { id: number; customer_name: string } | null;
     creator: { id: number; name: string } | null;
     voider: { id: number; name: string } | null;
@@ -120,6 +145,36 @@ const printView = useThermalPrint(
     'comprobante-venta-print',
     () => paperWidth.value,
 );
+
+const isWarrantyValid = (
+    createdAt: string,
+    months?: number | null,
+): boolean => {
+    if (!months || !createdAt) {
+        return false;
+    }
+
+    const saleDate = new Date(createdAt);
+    const expireDate = new Date(saleDate);
+    expireDate.setMonth(expireDate.getMonth() + months);
+
+    return new Date() <= expireDate;
+};
+
+const warrantyExpirationDate = (
+    createdAt: string,
+    months?: number | null,
+): string => {
+    if (!months || !createdAt) {
+        return '';
+    }
+
+    const saleDate = new Date(createdAt);
+    const expireDate = new Date(saleDate);
+    expireDate.setMonth(expireDate.getMonth() + months);
+
+    return expireDate.toLocaleDateString('es-BO');
+};
 
 const voidSale = () => {
     if (
@@ -200,6 +255,19 @@ const voidSale = () => {
                         paperWidth
                     }})
                 </Button>
+                <Button variant="outline" as-child>
+                    <a :href="`/admin/sales/${sale.id}/pdf`" target="_blank">
+                        <Download class="size-4" /> Comprobante PDF
+                    </a>
+                </Button>
+                <Button variant="outline" as-child>
+                    <a
+                        :href="`/admin/sales/${sale.id}/proforma`"
+                        target="_blank"
+                    >
+                        <FileText class="size-4" /> Proforma PDF
+                    </a>
+                </Button>
                 <Button
                     v-if="sale.status === 'confirmada' && can('sales.void')"
                     variant="outline"
@@ -276,6 +344,129 @@ const voidSale = () => {
             </CardContent>
         </Card>
 
+        <!-- Estado de Venta a Crédito / Cuenta Corriente -->
+        <Card
+            v-if="sale.condicion_pago === 'credito'"
+            class="gap-3 border-amber-300/70 bg-amber-50/40 p-4 dark:border-amber-800/70 dark:bg-amber-950/20 print:hidden"
+        >
+            <div
+                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <div class="flex items-center gap-2.5">
+                    <div
+                        class="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-600 text-white"
+                    >
+                        <CreditCard class="size-5" />
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm font-semibold text-foreground">
+                                Venta a Crédito / Cuenta Corriente
+                            </h3>
+                            <Badge
+                                :variant="
+                                    sale.estado_pago === 'pagado'
+                                        ? 'success'
+                                        : sale.estado_pago === 'parcial'
+                                          ? 'warn'
+                                          : 'destructive'
+                                "
+                                class="text-[10px]"
+                            >
+                                {{
+                                    sale.estado_pago === 'pagado'
+                                        ? 'Totalmente Saldada'
+                                        : sale.estado_pago === 'parcial'
+                                          ? 'Abono Parcial'
+                                          : 'Pendiente de Pago'
+                                }}
+                            </Badge>
+                        </div>
+                        <p class="text-xs text-muted-foreground">
+                            Vencimiento:
+                            <strong class="text-foreground">
+                                {{
+                                    sale.fecha_limite_pago
+                                        ? new Date(
+                                              sale.fecha_limite_pago,
+                                          ).toLocaleDateString()
+                                        : 'Sin fecha límite'
+                                }}
+                            </strong>
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3 text-right text-xs">
+                    <div>
+                        <span
+                            class="block text-[10px] text-muted-foreground uppercase"
+                            >Total</span
+                        >
+                        <strong class="font-mono text-sm text-foreground">{{
+                            cur(sale.total)
+                        }}</strong>
+                    </div>
+                    <div>
+                        <span
+                            class="block text-[10px] text-muted-foreground uppercase"
+                            >Pagado</span
+                        >
+                        <strong class="font-mono text-sm text-emerald-600">{{
+                            cur(sale.monto_pagado || 0)
+                        }}</strong>
+                    </div>
+                    <div>
+                        <span
+                            class="block text-[10px] text-muted-foreground uppercase"
+                            >Saldo Deudor</span
+                        >
+                        <strong
+                            class="font-mono text-sm"
+                            :class="
+                                Number(sale.saldo_pendiente) > 0
+                                    ? 'font-black text-destructive'
+                                    : 'text-emerald-700'
+                            "
+                        >
+                            {{ cur(sale.saldo_pendiente || 0) }}
+                        </strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lista de abonos registrados para esta venta específica -->
+            <div
+                v-if="sale.payments && sale.payments.length > 0"
+                class="mt-3 border-t border-border/60 pt-3"
+            >
+                <p class="mb-2 text-xs font-semibold text-foreground">
+                    Abonos recibidos para esta venta:
+                </p>
+                <div class="space-y-1.5">
+                    <div
+                        v-for="p in sale.payments"
+                        :key="p.id"
+                        class="flex items-center justify-between rounded-md border border-border/50 bg-card/70 px-3 py-1.5 text-xs"
+                    >
+                        <span class="text-muted-foreground">
+                            Recibo #{{ receiptNumber(p.numero_recibo_pago) }} ·
+                            {{
+                                new Date(p.created_at).toLocaleDateString()
+                            }}
+                            ({{ p.metodo_pago }})
+                            <template v-if="p.user">
+                                · Cobrado por: {{ p.user.name }}</template
+                            >
+                        </span>
+                        <strong class="font-mono text-emerald-600"
+                            >+{{ cur(p.monto) }}</strong
+                        >
+                    </div>
+                </div>
+            </div>
+        </Card>
+
         <Card class="gap-3 overflow-hidden py-4 print:hidden">
             <CardHeader class="pb-0">
                 <CardTitle>Productos</CardTitle>
@@ -308,6 +499,60 @@ const voidSale = () => {
                                 <p class="text-xs text-muted-foreground">
                                     {{ item.product_code_snapshot }}
                                 </p>
+                                <div
+                                    v-if="item.numero_serie"
+                                    class="mt-1 flex items-center gap-1.5 font-mono text-xs text-foreground"
+                                >
+                                    <span
+                                        class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground"
+                                        >S/N:</span
+                                    >
+                                    <span class="font-bold">{{
+                                        item.numero_serie
+                                    }}</span>
+                                </div>
+                                <div
+                                    v-if="item.meses_garantia"
+                                    class="mt-1 flex items-center gap-1.5 text-[11px]"
+                                >
+                                    <Badge
+                                        :variant="
+                                            isWarrantyValid(
+                                                sale.created_at,
+                                                item.meses_garantia,
+                                            )
+                                                ? 'outline'
+                                                : 'secondary'
+                                        "
+                                        class="text-[10px]"
+                                        :class="
+                                            isWarrantyValid(
+                                                sale.created_at,
+                                                item.meses_garantia,
+                                            )
+                                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                                : ''
+                                        "
+                                    >
+                                        {{
+                                            isWarrantyValid(
+                                                sale.created_at,
+                                                item.meses_garantia,
+                                            )
+                                                ? 'En Garantía'
+                                                : 'Garantía Vencida'
+                                        }}
+                                    </Badge>
+                                    <span class="text-muted-foreground">
+                                        {{ item.meses_garantia }}m (Vence:
+                                        {{
+                                            warrantyExpirationDate(
+                                                sale.created_at,
+                                                item.meses_garantia,
+                                            )
+                                        }})
+                                    </span>
+                                </div>
                             </td>
                             <td class="px-4 py-3 text-right">
                                 {{ item.quantity }}
@@ -496,6 +741,18 @@ const voidSale = () => {
                     <div v-for="item in sale.items" :key="item.id">
                         <p class="break-words">
                             {{ item.product_name_snapshot }}
+                        </p>
+                        <p
+                            v-if="item.numero_serie"
+                            class="text-[9px] text-neutral-800 print:text-[8px]"
+                        >
+                            S/N: {{ item.numero_serie }}
+                        </p>
+                        <p
+                            v-if="item.meses_garantia"
+                            class="text-[9px] text-neutral-700 print:text-[8px]"
+                        >
+                            Garantía: {{ item.meses_garantia }} meses
                         </p>
                         <div class="flex justify-between gap-2">
                             <span>

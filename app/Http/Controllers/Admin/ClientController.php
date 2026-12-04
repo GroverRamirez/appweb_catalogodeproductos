@@ -126,21 +126,51 @@ class ClientController extends Controller
     {
         $client->load([
             'user:id,name,email',
-            'sales:id,cliente_id,numero_recibo,estado,total,metodo_pago,created_at',
+            'sales' => fn ($q) => $q->select([
+                'id',
+                'cliente_id',
+                'numero_recibo',
+                'estado',
+                'total',
+                'metodo_pago',
+                'condicion_pago',
+                'estado_pago',
+                'monto_pagado',
+                'saldo_pendiente',
+                'fecha_limite_pago',
+                'created_at',
+            ])->latest('id'),
+            'payments' => fn ($q) => $q->with(['user:id,name', 'sale:id,numero_recibo'])->latest('id'),
             'inquiries:id,cliente_id,estado,total_estimado,created_at',
         ]);
 
         $summary = DB::table('ventas')
             ->where('cliente_id', $client->id)
             ->where('estado', 'confirmada')
-            ->selectRaw('COUNT(*) as compras, COALESCE(SUM(total), 0) as gastado, MAX(created_at) as ultima')
+            ->selectRaw('COUNT(*) as compras, COALESCE(SUM(total), 0) as gastado, COALESCE(SUM(saldo_pendiente), 0) as saldo_pendiente, MAX(created_at) as ultima')
             ->first();
+
+        // Ventas con saldo pendiente para el modal de registrar abono
+        $pendingSales = $client->sales
+            ->where('estado', 'confirmada')
+            ->where('saldo_pendiente', '>', 0)
+            ->values()
+            ->map(fn ($s) => [
+                'id' => $s->id,
+                'receipt_number' => $s->numero_recibo,
+                'total' => (float) $s->total,
+                'paid_amount' => (float) $s->monto_pagado,
+                'pending_balance' => (float) $s->saldo_pendiente,
+                'created_at' => $s->created_at?->format('d/m/Y') ?? '—',
+            ]);
 
         return Inertia::render('admin/clients/Show', [
             'client' => $client,
+            'pendingSales' => $pendingSales,
             'summary' => [
                 'purchases' => (int) ($summary->compras ?? 0),
                 'total_spent' => (float) ($summary->gastado ?? 0),
+                'pending_balance' => (float) ($summary->saldo_pendiente ?? 0),
                 'last_purchase' => $summary->ultima ?? null,
             ],
         ]);

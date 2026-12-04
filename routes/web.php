@@ -25,6 +25,9 @@ Route::middleware(EnsureClientProfileComplete::class)->group(function () {
     Route::get('/catalogo/sugerencias', [CatalogController::class, 'suggestions'])
         ->middleware('throttle:60,1')
         ->name('catalog.suggestions');
+    Route::get('/catalogo/sugerencias-carrito', [CatalogController::class, 'cartSuggestions'])
+        ->middleware('throttle:60,1')
+        ->name('catalog.cart-suggestions');
     Route::get('/catalogo/{slug}', [CatalogController::class, 'show'])->name('catalog.show');
 
     // Carrito + checkout
@@ -42,6 +45,11 @@ Route::middleware(EnsureClientProfileComplete::class)->group(function () {
                 'status' => $inquiry->status,
                 'payment_status' => $inquiry->payment_status,
                 'payment_receipt_url' => $inquiry->payment_receipt_url,
+                'delivery_type' => $inquiry->delivery_type,
+                'shipping_cost' => $inquiry->shipping_cost,
+                'shipping_city' => $inquiry->shipping_city,
+                'shipping_address' => $inquiry->shipping_address,
+                'shipping_reference' => $inquiry->shipping_reference,
                 'total_estimated' => $inquiry->total_estimated,
                 'discount_amount' => $inquiry->discount_amount,
                 'coupon_code' => $inquiry->coupon_code,
@@ -91,6 +99,9 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/favoritos/sincronizar', [CustomerPortalController::class, 'syncWishlist'])->name('customer.wishlist.sync');
     Route::post('/favoritos/toggle/{product}', [CustomerPortalController::class, 'toggleWishlist'])->name('customer.wishlist.toggle');
+    Route::post('/catalogo/{product:slug}/resenas', [CatalogController::class, 'storeReview'])
+        ->middleware('throttle:15,1')
+        ->name('catalog.reviews.store');
 });
 
 // Portal del Cliente / Mis Pedidos y Compras

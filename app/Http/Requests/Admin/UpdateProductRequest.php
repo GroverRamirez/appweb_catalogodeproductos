@@ -33,6 +33,8 @@ class UpdateProductRequest extends FormRequest
             'category_id' => 'nullable|exists:categorias,id',
             'brand_id' => 'nullable|exists:marcas,id',
             'is_featured' => 'boolean',
+            'requires_serial' => 'boolean',
+            'warranty_months' => 'nullable|integer|min:0|max:120',
             'is_active' => 'boolean',
             'attributes' => 'array',
             'attributes.*.key' => 'nullable|string|max:100',
@@ -48,6 +50,8 @@ class UpdateProductRequest extends FormRequest
     {
         $this->merge([
             'is_featured' => $this->boolean('is_featured'),
+            'requires_serial' => $this->boolean('requires_serial'),
+            'warranty_months' => (int) $this->input('warranty_months', 0),
             'is_active' => $this->boolean('is_active'),
         ]);
     }

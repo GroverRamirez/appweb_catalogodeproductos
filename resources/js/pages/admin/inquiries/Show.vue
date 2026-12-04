@@ -8,6 +8,8 @@ import {
     Phone,
     QrCode,
     ShoppingCart,
+    Store,
+    Truck,
     XCircle,
 } from 'lucide-vue-next';
 import { Badge } from '@/components/ui/badge';
@@ -55,6 +57,11 @@ type Inquiry = {
     message: string | null;
     source: string;
     status: string;
+    delivery_type?: 'pickup' | 'shipping' | string;
+    shipping_cost?: string | number | null;
+    shipping_city?: string | null;
+    shipping_address?: string | null;
+    shipping_reference?: string | null;
     payment_status?: string;
     payment_receipt_url?: string | null;
     payment_verified_at?: string | null;
@@ -127,14 +134,26 @@ const whatsappLink = (phone: string) =>
     <Head :title="`Consulta #${inquiry.id}`" />
 
     <div class="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
-        <div class="flex items-center gap-2">
-            <Button variant="ghost" size="icon-sm" as-child>
-                <Link href="/admin/inquiries"
-                    ><ArrowLeft class="size-4"
-                /></Link>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <Button variant="ghost" size="icon-sm" as-child>
+                    <Link href="/admin/inquiries"
+                        ><ArrowLeft class="size-4"
+                    /></Link>
+                </Button>
+                <h1 class="text-2xl font-semibold">
+                    Consulta #{{ inquiry.id }}
+                </h1>
+                <Badge class="ml-2">{{ inquiry.status }}</Badge>
+            </div>
+            <Button variant="outline" as-child class="h-8 gap-1.5 text-xs">
+                <a
+                    :href="`/admin/inquiries/${inquiry.id}/proforma`"
+                    target="_blank"
+                >
+                    <FileText class="size-3.5" /> Cotización / Proforma PDF
+                </a>
             </Button>
-            <h1 class="text-2xl font-semibold">Consulta #{{ inquiry.id }}</h1>
-            <Badge class="ml-2">{{ inquiry.status }}</Badge>
         </div>
 
         <!-- Marcar la consulta como vendida genera la venta: es la que
@@ -199,6 +218,63 @@ const whatsappLink = (phone: string) =>
                         >
                             {{ inquiry.message }}
                         </p>
+                    </div>
+
+                    <!-- Entrega y Despacho -->
+                    <div
+                        v-if="inquiry.delivery_type"
+                        class="mt-3 space-y-1.5 rounded-lg border border-border/80 bg-muted/40 p-3"
+                    >
+                        <div
+                            class="flex items-center justify-between text-sm font-semibold"
+                        >
+                            <span
+                                class="flex items-center gap-1.5 text-foreground"
+                            >
+                                <component
+                                    :is="
+                                        inquiry.delivery_type === 'pickup'
+                                            ? Store
+                                            : Truck
+                                    "
+                                    class="size-4 text-primary"
+                                />
+                                <span>{{
+                                    inquiry.delivery_type === 'pickup'
+                                        ? 'Retiro en tienda física'
+                                        : 'Envío a domicilio'
+                                }}</span>
+                            </span>
+                            <span
+                                class="text-xs font-semibold text-emerald-600 dark:text-emerald-400"
+                            >
+                                {{
+                                    inquiry.delivery_type === 'pickup' ||
+                                    !inquiry.shipping_cost ||
+                                    Number(inquiry.shipping_cost) === 0
+                                        ? 'Envío gratis'
+                                        : `Costo envío: Bs ${inquiry.shipping_cost}`
+                                }}
+                            </span>
+                        </div>
+                        <div
+                            v-if="inquiry.delivery_type === 'shipping'"
+                            class="space-y-0.5 border-t border-border/60 pt-1 text-xs text-muted-foreground"
+                        >
+                            <p
+                                v-if="inquiry.shipping_city"
+                                class="font-medium text-foreground"
+                            >
+                                Ciudad / Depto: {{ inquiry.shipping_city }}
+                            </p>
+                            <p v-if="inquiry.shipping_address">
+                                Dirección de entrega:
+                                {{ inquiry.shipping_address }}
+                            </p>
+                            <p v-if="inquiry.shipping_reference" class="italic">
+                                Referencia: {{ inquiry.shipping_reference }}
+                            </p>
+                        </div>
                     </div>
                 </CardContent>
             </Card>

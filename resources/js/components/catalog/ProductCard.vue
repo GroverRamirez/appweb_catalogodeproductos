@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Eye, Flame, Heart, ImageOff, ShoppingCart } from 'lucide-vue-next';
+import {
+    Eye,
+    Flame,
+    Heart,
+    ImageOff,
+    ShoppingCart,
+    Star,
+} from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/composables/useCart';
@@ -225,6 +232,20 @@ const onToggleFavorite = (e: MouseEvent) => {
                 >
                     {{ product.name }}
                 </h3>
+
+                <!-- Calificación promedio si tiene reseñas -->
+                <div
+                    v-if="product.reviews_count && product.reviews_count > 0"
+                    class="flex items-center gap-1 text-[11px] font-medium"
+                >
+                    <Star class="size-3 fill-amber-400 text-amber-400" />
+                    <span class="font-bold text-foreground">{{
+                        product.rating_avg
+                    }}</span>
+                    <span class="text-muted-foreground"
+                        >({{ product.reviews_count }})</span
+                    >
+                </div>
 
                 <div
                     class="mt-auto flex items-end justify-between gap-1.5 pt-2"

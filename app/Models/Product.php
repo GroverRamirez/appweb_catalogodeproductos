@@ -36,6 +36,10 @@ class Product extends Model
         'category_id',
         'brand_id',
         'is_featured',
+        'requires_serial',
+        'requiere_serie',
+        'warranty_months',
+        'meses_garantia',
         'is_active',
         'views_count',
     ];
@@ -50,6 +54,8 @@ class Product extends Model
             'stock_minimo' => 'integer',
             'visitas' => 'integer',
             'destacado' => 'boolean',
+            'requiere_serie' => 'boolean',
+            'meses_garantia' => 'integer',
             'activo' => 'boolean',
         ];
     }
@@ -69,6 +75,8 @@ class Product extends Model
             'category_id' => 'categoria_id',
             'brand_id' => 'marca_id',
             'is_featured' => 'destacado',
+            'requires_serial' => 'requiere_serie',
+            'warranty_months' => 'meses_garantia',
             'is_active' => 'activo',
             'views_count' => 'visitas',
         ];
@@ -153,6 +161,26 @@ class Product extends Model
     public function favorites(): HasMany
     {
         return $this->hasMany(WishlistItem::class, 'producto_id');
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(ProductReview::class, 'producto_id');
+    }
+
+    public function approvedReviews(): HasMany
+    {
+        return $this->hasMany(ProductReview::class, 'producto_id')->where('es_aprobado', true);
+    }
+
+    public function averageRating(): float
+    {
+        return round((float) ($this->approvedReviews()->avg('calificacion') ?? 0), 1);
+    }
+
+    public function reviewsCount(): int
+    {
+        return (int) $this->approvedReviews()->count();
     }
 
     // Accessors

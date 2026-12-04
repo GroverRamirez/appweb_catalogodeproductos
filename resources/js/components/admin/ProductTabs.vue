@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { FolderOpen, Package, Tag } from 'lucide-vue-next';
+import { Barcode, FolderOpen, Package, Tag } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { usePermissions } from '@/composables/usePermissions';
 
@@ -30,6 +30,12 @@ const tabs = computed(() =>
             label: 'Productos',
             href: '/admin/products',
             icon: Package,
+            permission: 'products.view',
+        },
+        {
+            label: 'Etiquetas',
+            href: '/admin/products/labels',
+            icon: Barcode,
             permission: 'products.view',
         },
     ].filter((tab) => can(tab.permission)),

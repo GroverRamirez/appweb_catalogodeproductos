@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateInquiryRequest;
 use App\Models\Inquiry;
 use App\Models\Sale;
 use App\Services\ExchangeRate;
+use App\Services\QuotationPdf;
 use App\Support\CsvDownload;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,6 +52,17 @@ class InquiryController extends Controller
             'statuses' => Inquiry::STATUSES,
             'paymentStatuses' => Inquiry::PAYMENT_STATUSES,
         ]);
+    }
+
+    /**
+     * Generación y descarga de la cotización / proforma formal en PDF de una consulta web.
+     */
+    public function proforma(Inquiry $inquiry): \Illuminate\Http\Response
+    {
+        $pdf = QuotationPdf::fromInquiry($inquiry);
+        $number = str_pad((string) $inquiry->id, 6, '0', STR_PAD_LEFT);
+
+        return $pdf->stream("cotizacion-COT-{$number}.pdf");
     }
 
     public function update(UpdateInquiryRequest $request, Inquiry $inquiry): RedirectResponse

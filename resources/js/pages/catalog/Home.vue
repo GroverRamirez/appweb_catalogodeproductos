@@ -173,82 +173,58 @@ const perks = [
             </div>
         </section>
 
-        <!-- Categorías -->
+        <!-- Categorías (compacto: miniatura + nombre en una fila) -->
         <section v-if="categories.length">
             <div
-                class="mx-auto max-w-[1400px] px-4 py-10 sm:px-6 lg:px-8 lg:py-14"
+                class="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
             >
-                <div
-                    class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"
-                >
-                    <div class="max-w-2xl">
-                        <p class="mb-1 text-sm font-semibold text-primary">
-                            Explora el catálogo
-                        </p>
-                        <h2
-                            class="font-display text-2xl font-extrabold tracking-tight text-foreground md:text-3xl"
-                        >
-                            Compra por categoría
-                        </h2>
-                        <p
-                            class="mt-2 text-sm leading-relaxed text-muted-foreground md:text-base"
-                        >
-                            Encuentra rápidamente los productos que necesitas
-                            para tu hogar, oficina o negocio.
-                        </p>
-                    </div>
+                <div class="mb-4 flex items-end justify-between gap-3">
+                    <h2
+                        class="font-display text-xl font-extrabold tracking-tight text-foreground md:text-2xl"
+                    >
+                        Compra por categoría
+                    </h2>
                     <Link
                         href="/catalogo"
-                        class="group inline-flex w-fit items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-semibold text-foreground ring-1 ring-border transition hover:text-primary hover:ring-primary/30"
+                        class="group inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-primary transition hover:bg-accent"
                     >
                         {{ t('see_all') }}
-                        <ArrowRight
-                            class="size-4 transition-transform group-hover:translate-x-0.5"
-                        />
+                        <ArrowRight class="size-3.5" />
                     </Link>
                 </div>
 
                 <div
-                    class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-6"
+                    class="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6"
                 >
                     <Link
                         v-for="c in categories"
                         :key="c.id"
                         :href="`/catalogo?category=${c.slug}`"
-                        class="group relative flex min-h-44 flex-col overflow-hidden rounded-2xl bg-card p-2 ring-1 elev-1 ring-border/70 transition duration-300 hover:-translate-y-0.5 hover:[box-shadow:var(--shadow-lift)] hover:ring-primary/30 sm:min-h-52"
+                        class="group flex items-center gap-3 rounded-xl bg-card p-2 ring-1 ring-border/70 transition hover:ring-primary/40"
                     >
                         <div
-                            class="relative grid min-h-28 flex-1 place-items-center overflow-hidden rounded-xl bg-muted/70 p-4 sm:min-h-32"
+                            class="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted/70"
                         >
-                            <span
-                                class="absolute top-2 right-2 z-20 grid size-8 place-items-center rounded-full border border-white/70 bg-white/80 text-muted-foreground shadow-sm backdrop-blur transition group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground dark:border-white/10 dark:bg-background/70"
-                                aria-hidden="true"
-                            >
-                                <ArrowRight
-                                    class="size-3.5 transition-transform group-hover:translate-x-0.5"
-                                />
-                            </span>
                             <img
                                 v-if="categoryImage(c)"
                                 :src="categoryImage(c)!"
                                 :alt="c.name"
                                 loading="lazy"
-                                class="relative z-10 h-24 w-full object-contain transition-transform duration-300 group-hover:scale-110 sm:h-28"
+                                class="size-10 object-contain transition-transform duration-300 group-hover:scale-110"
                             />
                             <component
                                 v-else
                                 :is="categoryIcon(c.slug)"
-                                class="relative z-10 size-20 p-3 text-primary/55 transition-transform duration-300 group-hover:scale-110"
+                                class="size-6 text-primary/60"
                             />
                         </div>
-
-                        <div class="px-2 pt-3 pb-1.5">
+                        <div class="min-w-0">
                             <h3
-                                class="line-clamp-2 text-sm leading-tight font-bold text-foreground sm:text-base"
+                                class="truncate text-sm leading-tight font-semibold text-foreground group-hover:text-primary"
                             >
                                 {{ c.name }}
                             </h3>
-                            <p class="mt-1 text-xs text-muted-foreground">
+                            <p class="mt-0.5 text-xs text-muted-foreground">
                                 {{ c.products_count }}
                                 {{
                                     c.products_count === 1

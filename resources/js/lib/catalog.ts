@@ -10,12 +10,28 @@ export type CatalogProduct = {
     stock: number;
     short_description: string | null;
     is_featured: boolean;
+    rating_avg?: number;
+    reviews_count?: number;
     created_at?: string;
     main_image?: { path: string; url?: string } | null;
     mainImage?: { path: string; url?: string } | null; // alias camelCase (menos común)
     images?: { path: string; is_main: boolean }[];
     category?: { id?: number; name: string; slug?: string } | null;
     brand?: { id?: number; name: string; slug?: string } | null;
+};
+
+export type PaymentSettings = {
+    bank_qr_enabled: boolean;
+    bank_qr_image_url: string | null;
+    bank_name: string;
+    bank_account_holder: string;
+    bank_account_number: string;
+    bank_payment_instructions: string;
+};
+
+export type ShippingSettings = {
+    shipping_cost_flat: number;
+    free_shipping_threshold: number;
 };
 
 export type StoreSettings = {
@@ -30,8 +46,15 @@ export type StoreSettings = {
     currency_symbol: string;
     show_prices: boolean;
     show_stock: boolean;
+    /** Bolivianos por dólar: la lista de precios se carga en USD. */
+    exchange_rate: number;
+    /** 'bcb' si la trajo la tarea diaria, 'manual' si la fijó una persona. */
+    exchange_rate_source: string;
+    exchange_rate_updated_at: string | null;
     logo_url: string | null;
     favicon_url: string | null;
+    payment?: PaymentSettings;
+    shipping?: ShippingSettings;
 };
 
 export const imageUrl = (path?: string | null): string | null => {
@@ -71,6 +94,16 @@ export const formatPrice = (value: string | number, symbol = 'S/'): string => {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     })}`;
+};
+
+/** Cotización con dos decimales, para el indicador de la cabecera. */
+export const formatRate = (rate: number | string): string => {
+    const value = typeof rate === 'string' ? parseFloat(rate) : rate;
+
+    return (Number.isNaN(value) ? 0 : value).toLocaleString('es-BO', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
 };
 
 export const buildWhatsAppLink = (

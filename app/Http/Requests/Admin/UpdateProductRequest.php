@@ -26,12 +26,15 @@ class UpdateProductRequest extends FormRequest
             'price' => 'required|numeric|min:0',
             'sale_price' => 'nullable|numeric|min:0|lte:price',
             'cost' => 'nullable|numeric|min:0',
-            'stock' => 'required|integer|min:0',
+            // El stock no se edita desde acá: se mueve con compras, ventas y
+            // ajustes, y cada movimiento queda en el kardex.
             'min_stock' => 'nullable|integer|min:0',
             'unit' => 'nullable|string|max:20',
             'category_id' => 'nullable|exists:categorias,id',
             'brand_id' => 'nullable|exists:marcas,id',
             'is_featured' => 'boolean',
+            'requires_serial' => 'boolean',
+            'warranty_months' => 'nullable|integer|min:0|max:120',
             'is_active' => 'boolean',
             'attributes' => 'array',
             'attributes.*.key' => 'nullable|string|max:100',
@@ -47,6 +50,8 @@ class UpdateProductRequest extends FormRequest
     {
         $this->merge([
             'is_featured' => $this->boolean('is_featured'),
+            'requires_serial' => $this->boolean('requires_serial'),
+            'warranty_months' => (int) $this->input('warranty_months', 0),
             'is_active' => $this->boolean('is_active'),
         ]);
     }

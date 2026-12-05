@@ -26,6 +26,9 @@ type Category = {
     name: string;
     slug: string;
     image: string | null;
+    /** Foto de uno de sus productos, cuando la categoría no tiene imagen propia. */
+    product_image: string | null;
+    products_count: number;
 };
 type Banner = {
     id: number;
@@ -54,6 +57,13 @@ defineProps<{
 const page = usePage();
 const store = computed(() => page.props.store as StoreSettings);
 const { t } = useTranslations();
+
+/**
+ * Foto de la tarjeta: manda la imagen de la categoría y, si no hay, se usa la
+ * de uno de sus productos. Si tampoco hay, la tarjeta cae en el ícono.
+ */
+const categoryImage = (category: Category): string | null =>
+    imageUrl(category.image) ?? imageUrl(category.product_image);
 
 const perks = [
     {
@@ -92,20 +102,27 @@ const perks = [
         <HeroCarousel v-if="banners.length" :banners="banners" />
 
         <!-- Hero fallback cuando no hay banners -->
-        <section v-else class="border-b border-border bg-muted/40">
+        <section
+            v-else
+            class="mx-auto max-w-[1400px] px-4 pt-4 sm:px-6 md:pt-6 lg:px-8"
+        >
             <div
-                class="mx-auto flex max-w-[1400px] flex-col items-start gap-5 px-6 py-20 md:py-24 lg:px-8"
+                class="flex flex-col items-start gap-5 rounded-2xl bg-[hsl(224_36%_10%)] px-6 py-16 text-white sm:px-10 md:rounded-3xl md:px-14 md:py-24"
             >
                 <h1
-                    class="max-w-3xl font-display text-4xl leading-[1.1] font-bold tracking-tight md:text-5xl"
+                    class="max-w-3xl font-display text-4xl leading-[1.05] font-extrabold tracking-tight md:text-6xl"
                 >
                     {{ store.name }}
                 </h1>
-                <p class="max-w-2xl text-base text-muted-foreground md:text-lg">
+                <p class="max-w-2xl text-base text-white/70 md:text-lg">
                     {{ store.tagline }}
                 </p>
                 <div class="mt-1 flex flex-wrap gap-3">
-                    <Button as-child size="lg" class="rounded-md">
+                    <Button
+                        as-child
+                        size="lg"
+                        class="h-11 rounded-full bg-white px-6 text-[hsl(224_36%_10%)] shadow-none hover:bg-white/90"
+                    >
                         <Link href="/catalogo">
                             {{ t('view_catalog') }}
                             <ArrowRight class="size-4" />
@@ -115,7 +132,7 @@ const perks = [
                         v-if="store.whatsapp"
                         as-child
                         size="lg"
-                        class="rounded-md bg-[#25D366] text-white shadow-sm shadow-[#25D366]/25 hover:bg-[#128C7E] hover:text-white"
+                        class="h-11 rounded-full bg-[#25D366] px-6 text-white shadow-none hover:bg-[#128C7E] hover:text-white"
                     >
                         <a
                             :href="`https://wa.me/${store.whatsapp.replace(/[^0-9]/g, '')}`"
@@ -130,17 +147,15 @@ const perks = [
         </section>
 
         <!-- Perks / value props -->
-        <section class="border-b border-border bg-card">
-            <div
-                class="mx-auto grid max-w-[1400px] gap-x-8 gap-y-6 px-6 py-10 sm:grid-cols-2 lg:grid-cols-4 lg:px-8"
-            >
+        <section class="mx-auto max-w-[1400px] px-4 pt-4 sm:px-6 lg:px-8">
+            <div class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
                 <div
                     v-for="p in perks"
                     :key="p.title"
-                    class="flex items-start gap-3"
+                    class="flex items-center gap-3 rounded-2xl bg-card p-3 ring-1 ring-border/70 sm:items-start sm:p-4"
                 >
                     <span
-                        class="grid size-10 shrink-0 place-items-center rounded-md bg-accent text-primary"
+                        class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary"
                     >
                         <component :is="p.icon" class="size-5" />
                     </span>
@@ -149,7 +164,7 @@ const perks = [
                             {{ p.title }}
                         </h3>
                         <p
-                            class="mt-0.5 text-xs leading-relaxed text-muted-foreground"
+                            class="mt-0.5 hidden text-xs leading-relaxed text-muted-foreground sm:block"
                         >
                             {{ p.text }}
                         </p>
@@ -158,72 +173,92 @@ const perks = [
             </div>
         </section>
 
-        <!-- Categorías -->
-        <section v-if="categories.length" class="mx-auto max-w-[1400px] px-6 py-14 lg:px-8">
-            <div class="mb-6 flex items-end justify-between gap-3">
-                <h2
-                    class="font-display text-2xl font-bold tracking-tight text-foreground md:text-3xl"
-                >
-                    {{ t('categories') }}
-                </h2>
-                <Link
-                    href="/catalogo"
-                    class="group inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-                >
-                    {{ t('see_all') }}
-                    <ArrowRight class="size-3.5" />
-                </Link>
-            </div>
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                <Link
-                    v-for="c in categories"
-                    :key="c.id"
-                    :href="`/catalogo?category=${c.slug}`"
-                    class="group flex min-h-32 flex-col items-center justify-center gap-3 rounded-lg border border-border bg-card p-5 text-center transition-colors hover:border-primary/40 hover:bg-accent/40"
-                >
-                    <img
-                        v-if="imageUrl(c.image)"
-                        :src="imageUrl(c.image)!"
-                        :alt="c.name"
-                        class="size-12 rounded-md border border-border object-cover"
-                    />
-                    <div
-                        v-else
-                        class="grid size-12 place-items-center rounded-md bg-accent text-primary"
+        <!-- Categorías (compacto: miniatura + nombre en una fila) -->
+        <section v-if="categories.length">
+            <div
+                class="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+            >
+                <div class="mb-4 flex items-end justify-between gap-3">
+                    <h2
+                        class="font-display text-xl font-extrabold tracking-tight text-foreground md:text-2xl"
                     >
-                        <component :is="categoryIcon(c.slug)" class="size-6" />
-                    </div>
-                    <span
-                        class="text-sm leading-tight font-medium text-foreground"
+                        Compra por categoría
+                    </h2>
+                    <Link
+                        href="/catalogo"
+                        class="group inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-primary transition hover:bg-accent"
                     >
-                        {{ c.name }}
-                    </span>
-                </Link>
+                        {{ t('see_all') }}
+                        <ArrowRight class="size-3.5" />
+                    </Link>
+                </div>
+
+                <div
+                    class="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6"
+                >
+                    <Link
+                        v-for="c in categories"
+                        :key="c.id"
+                        :href="`/catalogo?category=${c.slug}`"
+                        class="group flex items-center gap-3 rounded-xl bg-card p-2 ring-1 ring-border/70 transition hover:ring-primary/40"
+                    >
+                        <div
+                            class="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted/70"
+                        >
+                            <img
+                                v-if="categoryImage(c)"
+                                :src="categoryImage(c)!"
+                                :alt="c.name"
+                                loading="lazy"
+                                class="size-10 object-contain transition-transform duration-300 group-hover:scale-110"
+                            />
+                            <component
+                                v-else
+                                :is="categoryIcon(c.slug)"
+                                class="size-6 text-primary/60"
+                            />
+                        </div>
+                        <div class="min-w-0">
+                            <h3
+                                class="truncate text-sm leading-tight font-semibold text-foreground group-hover:text-primary"
+                            >
+                                {{ c.name }}
+                            </h3>
+                            <p class="mt-0.5 text-xs text-muted-foreground">
+                                {{ c.products_count }}
+                                {{
+                                    c.products_count === 1
+                                        ? 'producto'
+                                        : 'productos'
+                                }}
+                            </p>
+                        </div>
+                    </Link>
+                </div>
             </div>
         </section>
 
         <!-- Destacados -->
-        <section
-            v-if="featured.length"
-            class="border-t border-border bg-muted/40"
-        >
-            <div class="mx-auto max-w-[1400px] px-6 py-14 lg:px-8">
-                <div class="mb-6 flex items-end justify-between gap-3">
+        <section v-if="featured.length">
+            <div
+                class="mx-auto max-w-[1400px] px-4 pb-10 sm:px-6 lg:px-8 lg:pb-14"
+            >
+                <div class="mb-5 flex items-end justify-between gap-3">
                     <h2
-                        class="font-display text-2xl font-bold tracking-tight text-foreground md:text-3xl"
+                        class="font-display text-2xl font-extrabold tracking-tight text-foreground md:text-3xl"
                     >
                         {{ t('featured_products') }}
                     </h2>
                     <Link
                         href="/catalogo?sort=newest"
-                        class="group inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                        class="group inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-primary transition hover:bg-accent"
                     >
                         {{ t('see_more') }}
                         <ArrowRight class="size-3.5" />
                     </Link>
                 </div>
                 <div
-                    class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                    class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
                 >
                     <ProductCard
                         v-for="p in featured"
@@ -235,43 +270,50 @@ const perks = [
         </section>
 
         <!-- Nuevos -->
-        <section v-if="newest.length" class="mx-auto max-w-[1400px] px-6 py-14 lg:px-8">
-            <div class="mb-6 flex items-end justify-between gap-3">
+        <section
+            v-if="newest.length"
+            class="mx-auto max-w-[1400px] px-4 pb-12 sm:px-6 lg:px-8 lg:pb-16"
+        >
+            <div class="mb-5 flex items-end justify-between gap-3">
                 <h2
-                    class="font-display text-2xl font-bold tracking-tight text-foreground md:text-3xl"
+                    class="font-display text-2xl font-extrabold tracking-tight text-foreground md:text-3xl"
                 >
                     {{ t('newest') }}
                 </h2>
                 <Link
                     href="/catalogo?sort=newest"
-                    class="group inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                    class="group inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-primary transition hover:bg-accent"
                 >
                     {{ t('see_more') }}
                     <ArrowRight class="size-3.5" />
                 </Link>
             </div>
-            <div class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div
+                class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+            >
                 <ProductCard v-for="p in newest" :key="p.id" :product="p" />
             </div>
         </section>
 
         <!-- CTA final -->
-        <section
-            class="border-t border-border bg-[hsl(222_33%_13%)] text-white"
-        >
+        <section class="mx-auto max-w-[1400px] px-4 pb-14 sm:px-6 lg:px-8">
             <div
-                class="mx-auto flex max-w-5xl flex-col items-center gap-5 px-4 py-16 text-center"
+                class="flex flex-col items-center gap-3 rounded-2xl bg-primary px-6 py-12 text-center text-primary-foreground md:rounded-3xl md:py-16"
             >
                 <h2
-                    class="max-w-2xl font-display text-2xl leading-tight font-bold md:text-3xl"
+                    class="max-w-2xl font-display text-2xl leading-tight font-extrabold tracking-tight md:text-4xl"
                 >
                     ¿Listo para encontrar lo que buscas?
                 </h2>
-                <p class="max-w-xl text-white/60">
+                <p class="max-w-xl text-primary-foreground/80">
                     Explora nuestro catálogo o escríbenos por WhatsApp.
                 </p>
-                <div class="flex flex-wrap justify-center gap-3">
-                    <Button as-child size="lg" class="rounded-md">
+                <div class="mt-2 flex flex-wrap justify-center gap-3">
+                    <Button
+                        as-child
+                        size="lg"
+                        class="h-11 rounded-full bg-white px-6 text-primary shadow-none hover:bg-white/90"
+                    >
                         <Link href="/catalogo">
                             {{ t('view_catalog') }}
                             <ArrowRight class="size-4" />
@@ -281,7 +323,7 @@ const perks = [
                         v-if="store.whatsapp"
                         as-child
                         size="lg"
-                        class="rounded-md bg-[#25D366] text-white shadow-sm shadow-[#25D366]/25 hover:bg-[#128C7E] hover:text-white"
+                        class="h-11 rounded-full bg-[#25D366] px-6 text-white shadow-none hover:bg-[#128C7E] hover:text-white"
                     >
                         <a
                             :href="`https://wa.me/${store.whatsapp.replace(/[^0-9]/g, '')}`"

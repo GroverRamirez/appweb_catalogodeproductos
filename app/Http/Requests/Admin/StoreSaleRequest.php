@@ -16,10 +16,12 @@ class StoreSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'customer_name' => 'nullable|string|max:255',
+            'customer_name' => $this->input('payment_method') === 'credito' ? 'required|string|max:255' : 'nullable|string|max:255',
             'customer_phone' => 'nullable|string|max:30',
             'id_card' => 'nullable|string|max:30',
             'payment_method' => ['required', Rule::in(Sale::PAYMENT_METHODS)],
+            'initial_payment' => 'nullable|numeric|min:0',
+            'due_date' => 'nullable|date',
             // El tope (descuento <= subtotal) se valida en el controlador,
             // donde el subtotal ya esta calculado desde la base: aca todavia
             // no hay contra que compararlo sin confiar en montos del cliente.
@@ -29,6 +31,7 @@ class StoreSaleRequest extends FormRequest
             'items.*.product_id' => 'required|integer|exists:productos,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.unit_price' => 'required|numeric|min:0',
+            'items.*.serial_number' => 'nullable|string|max:500',
         ];
     }
 

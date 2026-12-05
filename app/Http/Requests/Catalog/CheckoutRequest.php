@@ -26,6 +26,10 @@ class CheckoutRequest extends FormRequest
             'message' => $this->filled('message') ? trim((string) $this->input('message')) : null,
             'source' => $this->filled('source') ? strtolower(trim((string) $this->input('source'))) : 'web',
             'coupon_code' => $this->filled('coupon_code') ? strtoupper(trim((string) $this->input('coupon_code'))) : null,
+            'delivery_type' => $this->filled('delivery_type') ? strtolower(trim((string) $this->input('delivery_type'))) : 'pickup',
+            'shipping_city' => $this->filled('shipping_city') ? trim((string) $this->input('shipping_city')) : null,
+            'shipping_address' => $this->filled('shipping_address') ? trim((string) $this->input('shipping_address')) : null,
+            'shipping_reference' => $this->filled('shipping_reference') ? trim((string) $this->input('shipping_reference')) : null,
         ]);
     }
 
@@ -43,6 +47,10 @@ class CheckoutRequest extends FormRequest
             'message' => ['nullable', 'string', 'max:2000'],
             'source' => ['nullable', Rule::in(['whatsapp', 'web', 'telefono', 'otro'])],
             'coupon_code' => ['nullable', 'string', 'max:40'],
+            'delivery_type' => ['nullable', Rule::in(['pickup', 'shipping'])],
+            'shipping_city' => ['required_if:delivery_type,shipping', 'nullable', 'string', 'max:100'],
+            'shipping_address' => ['required_if:delivery_type,shipping', 'nullable', 'string', 'max:500'],
+            'shipping_reference' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.product_id' => [
                 'required',

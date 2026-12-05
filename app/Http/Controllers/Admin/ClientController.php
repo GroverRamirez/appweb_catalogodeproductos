@@ -86,9 +86,36 @@ class ClientController extends Controller
 
     public function store(StoreClientRequest $request): RedirectResponse
     {
-        $client = Client::create($request->validated());
+        $data = $request->validated();
 
-        return to_route('admin.clients.show', $client)->with('success', 'Cliente registrado.');
+        // Un teléfono dado de baja sigue ocupando el índice único de MySQL, que
+        // no entiende de soft deletes; la validación, en cambio, los ignora a
+        // propósito. Sin esto, registrar a mano el teléfono de un cliente dado
+        // de baja pasaba la validación y reventaba con un duplicate entry en el
+        // INSERT. resolveByPhone es el mismo camino que ya usa la venta de
+        // mostrador: si ese teléfono tiene ficha, aunque esté dada de baja, la
+        // reactiva en vez de duplicarla.
+        $client = Client::resolveByPhone($data['phone'] ?? null, $data);
+
+        // Sin teléfono no hay con qué identificarlo: se crea sin más.
+        if ($client === null) {
+            $client = Client::create($data);
+        }
+
+        $reactivada = ! $client->wasRecentlyCreated;
+
+        // La ficha ya existía: se le aplican los datos recién cargados, que son
+        // más frescos que los que quedaron cuando se dio de baja.
+        if ($reactivada) {
+            $client->update($data);
+        }
+
+        return to_route('admin.clients.show', $client)->with(
+            'success',
+            $reactivada
+                ? 'Ese teléfono ya tenía una ficha dada de baja: se reactivó con los datos cargados.'
+                : 'Cliente registrado.',
+        );
     }
 
     /**
@@ -99,21 +126,51 @@ class ClientController extends Controller
     {
         $client->load([
             'user:id,name,email',
-            'sales:id,cliente_id,numero_recibo,estado,total,metodo_pago,created_at',
+            'sales' => fn ($q) => $q->select([
+                'id',
+                'cliente_id',
+                'numero_recibo',
+                'estado',
+                'total',
+                'metodo_pago',
+                'condicion_pago',
+                'estado_pago',
+                'monto_pagado',
+                'saldo_pendiente',
+                'fecha_limite_pago',
+                'created_at',
+            ])->latest('id'),
+            'payments' => fn ($q) => $q->with(['user:id,name', 'sale:id,numero_recibo'])->latest('id'),
             'inquiries:id,cliente_id,estado,total_estimado,created_at',
         ]);
 
         $summary = DB::table('ventas')
             ->where('cliente_id', $client->id)
             ->where('estado', 'confirmada')
-            ->selectRaw('COUNT(*) as compras, COALESCE(SUM(total), 0) as gastado, MAX(created_at) as ultima')
+            ->selectRaw('COUNT(*) as compras, COALESCE(SUM(total), 0) as gastado, COALESCE(SUM(saldo_pendiente), 0) as saldo_pendiente, MAX(created_at) as ultima')
             ->first();
+
+        // Ventas con saldo pendiente para el modal de registrar abono
+        $pendingSales = $client->sales
+            ->where('estado', 'confirmada')
+            ->where('saldo_pendiente', '>', 0)
+            ->values()
+            ->map(fn ($s) => [
+                'id' => $s->id,
+                'receipt_number' => $s->numero_recibo,
+                'total' => (float) $s->total,
+                'paid_amount' => (float) $s->monto_pagado,
+                'pending_balance' => (float) $s->saldo_pendiente,
+                'created_at' => $s->created_at?->format('d/m/Y') ?? '—',
+            ]);
 
         return Inertia::render('admin/clients/Show', [
             'client' => $client,
+            'pendingSales' => $pendingSales,
             'summary' => [
                 'purchases' => (int) ($summary->compras ?? 0),
                 'total_spent' => (float) ($summary->gastado ?? 0),
+                'pending_balance' => (float) ($summary->saldo_pendiente ?? 0),
                 'last_purchase' => $summary->ultima ?? null,
             ],
         ]);

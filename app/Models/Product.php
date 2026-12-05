@@ -36,6 +36,10 @@ class Product extends Model
         'category_id',
         'brand_id',
         'is_featured',
+        'requires_serial',
+        'requiere_serie',
+        'warranty_months',
+        'meses_garantia',
         'is_active',
         'views_count',
     ];
@@ -50,6 +54,8 @@ class Product extends Model
             'stock_minimo' => 'integer',
             'visitas' => 'integer',
             'destacado' => 'boolean',
+            'requiere_serie' => 'boolean',
+            'meses_garantia' => 'integer',
             'activo' => 'boolean',
         ];
     }
@@ -69,6 +75,8 @@ class Product extends Model
             'category_id' => 'categoria_id',
             'brand_id' => 'marca_id',
             'is_featured' => 'destacado',
+            'requires_serial' => 'requiere_serie',
+            'warranty_months' => 'meses_garantia',
             'is_active' => 'activo',
             'views_count' => 'visitas',
         ];
@@ -80,6 +88,21 @@ class Product extends Model
             if (empty($product->slug) && ! empty($product->nombre)) {
                 $product->slug = static::uniqueSlug($product->nombre, $product->id);
             }
+        });
+
+        // El alt de cada imagen se guarda como copia del nombre del producto al
+        // subirla. Sin esto, renombrar el producto deja el nombre viejo servido
+        // al público —a lectores de pantalla y a Google— para siempre. Solo se
+        // reescriben los alt que son exactamente el nombre anterior: si alguien
+        // escribió uno a mano, es intencional y no se pisa.
+        static::updated(function (Product $product) {
+            if (! $product->wasChanged('nombre')) {
+                return;
+            }
+
+            ProductImage::where('producto_id', $product->id)
+                ->where('texto_alternativo', $product->getOriginal('nombre'))
+                ->update(['texto_alternativo' => $product->nombre]);
         });
 
         // Invalidar cache del dashboard cuando cambia el inventario o conteos.
@@ -133,6 +156,31 @@ class Product extends Model
     public function views(): HasMany
     {
         return $this->hasMany(ProductView::class, 'producto_id');
+    }
+
+    public function favorites(): HasMany
+    {
+        return $this->hasMany(WishlistItem::class, 'producto_id');
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(ProductReview::class, 'producto_id');
+    }
+
+    public function approvedReviews(): HasMany
+    {
+        return $this->hasMany(ProductReview::class, 'producto_id')->where('es_aprobado', true);
+    }
+
+    public function averageRating(): float
+    {
+        return round((float) ($this->approvedReviews()->avg('calificacion') ?? 0), 1);
+    }
+
+    public function reviewsCount(): int
+    {
+        return (int) $this->approvedReviews()->count();
     }
 
     // Accessors

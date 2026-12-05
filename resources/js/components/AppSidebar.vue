@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    Banknote,
     BarChart3,
     Home,
     Image,
@@ -74,6 +75,12 @@ const mainNavItems = computed<NavItem[]>(() => {
             title: 'Ventas',
             href: '/admin/sales',
             icon: ShoppingCart,
+            permission: 'sales.view',
+        },
+        {
+            title: 'Caja Diaria',
+            href: '/admin/caja',
+            icon: Banknote,
             permission: 'sales.view',
         },
         {
